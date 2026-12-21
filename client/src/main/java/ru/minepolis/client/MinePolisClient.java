@@ -66,8 +66,8 @@ public final class MinePolisClient {
         while (OPEN_ECONOMY.consumeClick()) {
             if (minecraft.screen == null) {
                 minecraft.setScreen(new EconomyScreen());
-            } else if (minecraft.screen instanceof EconomyScreen) {
-                minecraft.setScreen(null);
+            } else if (minecraft.screen instanceof EconomyScreen screen) {
+                screen.requestClose();
             }
         }
     }
