@@ -20,7 +20,7 @@ import java.util.Locale;
  */
 public final class EconomyScreen extends Screen {
 
-    private static final int PANEL_COLOR = 0xF0222429;
+    private static final int PANEL_COLOR = 0xFF25282E;
     private static final int HEADER_COLOR = 0xFF2B2E34;
     private static final int SIDEBAR_COLOR = 0xFF202329;
     private static final int ACCENT_COLOR = 0xFF9BCBFF;
@@ -75,7 +75,8 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
+        // Use a crisp dim overlay instead of Minecraft's blurred screen background.
+        graphics.fill(0, 0, width, height, 0xC0101216);
 
         int right = left + panelWidth;
         int bottom = top + panelHeight;
@@ -84,12 +85,12 @@ public final class EconomyScreen extends Screen {
 
         graphics.fill(left, top, right, bottom, PANEL_COLOR);
         drawBorder(graphics, left, top, right, bottom, BORDER_COLOR);
-        drawHeaderControl(graphics, mouseX, mouseY, right - 66, top + 14, "↻", true);
-        drawHeaderControl(graphics, mouseX, mouseY, right - 36, top + 14, "×", false);
         graphics.fill(left, top, right, top + 52, HEADER_COLOR);
         graphics.fill(left, top + 52, left + SIDEBAR_WIDTH, bottom, SIDEBAR_COLOR);
         graphics.fill(left + SIDEBAR_WIDTH, top + 52,
                 left + SIDEBAR_WIDTH + 1, bottom, 0xFF303847);
+        drawHeaderControl(graphics, mouseX, mouseY, right - 66, top + 14, "↻", true);
+        drawHeaderControl(graphics, mouseX, mouseY, right - 36, top + 14, "×", false);
 
         graphics.drawString(font, "MINEPOLIS", left + 18, top + 13, TEXT_COLOR);
         graphics.drawString(font, "ГОРОДСКАЯ СИСТЕМА", left + 18, top + 29, ACCENT_COLOR);
@@ -110,7 +111,7 @@ public final class EconomyScreen extends Screen {
             renderSectionPlaceholder(graphics, contentX, contentY + 62, contentRight, bottom);
         }
 
-        graphics.fill(left, bottom - 30, right, bottom, 0xFF12161E);
+        graphics.fill(left, bottom - 30, right, bottom, 0xFF1D2025);
         graphics.drawString(font, "M  —  ОТКРЫТЬ / ЗАКРЫТЬ",
                 left + 18, bottom - 18, MUTED_COLOR);
         graphics.drawString(font, "СЕРВЕР ЯВЛЯЕТСЯ ИСТОЧНИКОМ ДАННЫХ",
