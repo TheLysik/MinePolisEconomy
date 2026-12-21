@@ -54,6 +54,26 @@ public interface AccountRepository {
      * Moves funds between two existing accounts as one indivisible operation.
      * Implementations must never leave only one side of the transfer applied.
      */
+
+    default CompletionStage<ContractOperationResult> createContract(UUID creatorId, String title, String description, BigDecimal reward) {
+        return java.util.concurrent.CompletableFuture.failedFuture(new UnsupportedOperationException("Contracts are not supported."));
+    }
+    default CompletionStage<java.util.List<EconomyContract>> findContracts(UUID playerId, int filter, int limit) {
+        return java.util.concurrent.CompletableFuture.completedFuture(java.util.List.of());
+    }
+    default CompletionStage<ContractOperationResult> acceptContract(UUID contractId, UUID workerId) {
+        return java.util.concurrent.CompletableFuture.failedFuture(new UnsupportedOperationException("Contracts are not supported."));
+    }
+    default CompletionStage<ContractOperationResult> submitContract(UUID contractId, UUID workerId) {
+        return java.util.concurrent.CompletableFuture.failedFuture(new UnsupportedOperationException("Contracts are not supported."));
+    }
+    default CompletionStage<ContractOperationResult> completeContract(UUID contractId, UUID creatorId) {
+        return java.util.concurrent.CompletableFuture.failedFuture(new UnsupportedOperationException("Contracts are not supported."));
+    }
+    default CompletionStage<ContractOperationResult> cancelContract(UUID contractId, UUID creatorId) {
+        return java.util.concurrent.CompletableFuture.failedFuture(new UnsupportedOperationException("Contracts are not supported."));
+    }
+
     CompletionStage<TransferOperationResult> transfer(
             UUID senderId,
             UUID recipientId,

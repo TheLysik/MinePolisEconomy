@@ -147,6 +147,45 @@ public final class AccountService {
         return repository.findRecentTransactions(playerId, limit, offset);
     }
 
+
+    public CompletionStage<ContractOperationResult> createContract(UUID creatorId, String title, String description, BigDecimal reward) {
+        Objects.requireNonNull(creatorId, "creatorId");
+        if (title == null || title.isBlank() || title.trim().length() > 80
+                || description == null || description.isBlank() || description.trim().length() > 500
+                || !isValidAmount(reward) || reward.compareTo(MAX_ACCOUNT_BALANCE) > 0) {
+            return CompletableFuture.completedFuture(new ContractOperationResult(
+                    ContractOperationResult.Status.INVALID_AMOUNT, null, null));
+        }
+        return repository.createIfAbsent(creatorId, startingBalance)
+                .thenCompose(ignored -> repository.createContract(
+                        creatorId, title.trim(), description.trim(), reward.setScale(decimalPlaces)))
+                .thenApply(result -> {
+                    if (result.successful() && result.affectedAccount() != null) notifyBalanceChanged(result.affectedAccount());
+                    return result;
+                });
+    }
+
+    public CompletionStage<java.util.List<EconomyContract>> findContracts(UUID playerId, int filter) {
+        Objects.requireNonNull(playerId, "playerId");
+        if (filter < 0 || filter > 2) throw new IllegalArgumentException("Invalid contract filter.");
+        return repository.findContracts(playerId, filter, 20);
+    }
+
+    public CompletionStage<ContractOperationResult> acceptContract(UUID id, UUID worker) {
+        return repository.acceptContract(Objects.requireNonNull(id), Objects.requireNonNull(worker));
+    }
+    public CompletionStage<ContractOperationResult> submitContract(UUID id, UUID worker) {
+        return repository.submitContract(Objects.requireNonNull(id), Objects.requireNonNull(worker));
+    }
+    public CompletionStage<ContractOperationResult> completeContract(UUID id, UUID creator) {
+        return repository.completeContract(Objects.requireNonNull(id), Objects.requireNonNull(creator))
+                .thenApply(result -> { if (result.successful() && result.affectedAccount() != null) notifyBalanceChanged(result.affectedAccount()); return result; });
+    }
+    public CompletionStage<ContractOperationResult> cancelContract(UUID id, UUID creator) {
+        return repository.cancelContract(Objects.requireNonNull(id), Objects.requireNonNull(creator))
+                .thenApply(result -> { if (result.successful() && result.affectedAccount() != null) notifyBalanceChanged(result.affectedAccount()); return result; });
+    }
+
     private CompletionStage<AccountOperationResult> executeBalanceOperation(
             UUID playerId, BigDecimal amount, boolean deposit, UUID actorId, String reason) {
         Objects.requireNonNull(playerId, "playerId");
