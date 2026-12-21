@@ -156,8 +156,13 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
     }
 
     @Override
+    public CompletionStage<TransferOperationResult> transfer(UUID senderId, UUID recipientId, BigDecimal amount) {
+        return transfer(senderId, recipientId, amount, senderId, "Перевод игроку");
+    }
+
+    @Override
     public CompletionStage<TransferOperationResult> transfer(
-            UUID senderId, UUID recipientId, BigDecimal amount) {
+            UUID senderId, UUID recipientId, BigDecimal amount, UUID actorId, String reason) {
         Objects.requireNonNull(senderId, "senderId");
         Objects.requireNonNull(recipientId, "recipientId");
         requirePositive(amount, "amount");
@@ -216,6 +221,11 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
 
                     EconomyAccount updatedSender = selectAccount(connection, senderId);
                     EconomyAccount updatedRecipient = selectAccount(connection, recipientId);
+                    UUID operationId = UUID.randomUUID();
+                    insertTransaction(connection, operationId, senderId, recipientId, actorId,
+                            "TRANSFER_SENT", amount, sender.balance(), updatedSender.balance(), reason);
+                    insertTransaction(connection, operationId, recipientId, senderId, actorId,
+                            "TRANSFER_RECEIVED", amount, recipient.balance(), updatedRecipient.balance(), reason);
                     connection.commit();
                     return new TransferOperationResult(
                             TransferOperationResult.Status.SUCCESS, updatedSender, updatedRecipient);
