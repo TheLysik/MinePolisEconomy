@@ -63,7 +63,7 @@ public final class CosmeticsScreen extends Screen {
             boolean selected = index == selectedIndex;
             graphics.fill(left + 10, y, left + 278, y + ROW_HEIGHT - 2,
                     selected ? 0xFF26384B : 0xFF191F28);
-            graphics.renderItem(CosmeticPreviewItems.iconFor(item.type()), left + 16, y + 7);
+            graphics.renderItem(CosmeticPreviewItems.iconFor(item), left + 16, y + 7);
             graphics.drawString(font, item.displayName(), left + 40, y + 5, 0xFFF2F4F7, false);
             graphics.drawString(font, rarityName(item), left + 40, y + 18, rarityColor(item), false);
             graphics.drawString(font, item.priceInArcons() + " ✦", left + 214, y + 12, 0xFFFFD780, false);
@@ -82,7 +82,7 @@ public final class CosmeticsScreen extends Screen {
 
         // A 3D-rendered Minecraft model is used as the current preview asset.
         // Unique cosmetic geometry will replace these representative item models as assets are added.
-        ItemStack preview = CosmeticPreviewItems.iconFor(selected.type());
+        ItemStack preview = CosmeticPreviewItems.iconFor(selected);
         graphics.pose().pushPose();
         graphics.pose().translate(previewLeft + 116, top + 132, 200);
         graphics.pose().scale(4.0F, 4.0F, 1.0F);
