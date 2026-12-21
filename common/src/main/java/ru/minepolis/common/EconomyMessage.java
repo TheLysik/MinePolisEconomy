@@ -12,12 +12,50 @@ public sealed interface EconomyMessage permits
         EconomyMessage.RequestPlayers,
         EconomyMessage.PlayersResponse,
         EconomyMessage.RequestTransfer,
+        EconomyMessage.RequestBankBalance,
+        EconomyMessage.BankBalanceResponse,
+        EconomyMessage.RequestBankOperation,
+        EconomyMessage.BankOperationResponse,
         EconomyMessage.TransferResponse,
         EconomyMessage.BalanceResponse,
         EconomyMessage.HistoryResponse,
         EconomyMessage.ErrorResponse {
 
     record RequestBalance() implements EconomyMessage { }
+
+    record RequestBankBalance() implements EconomyMessage { }
+
+    record BankBalanceResponse(BigDecimal balance) implements EconomyMessage {
+        public BankBalanceResponse {
+            Objects.requireNonNull(balance, "balance");
+            if (balance.signum() < 0) throw new IllegalArgumentException("Bank balance cannot be negative.");
+        }
+    }
+
+    record RequestBankOperation(boolean deposit, String amount) implements EconomyMessage {
+        public RequestBankOperation {
+            requireText(amount, 32, "amount");
+            try {
+                if (new BigDecimal(amount).signum() <= 0) throw new IllegalArgumentException("Amount must be positive.");
+            } catch (NumberFormatException exception) {
+                throw new IllegalArgumentException("Invalid bank amount.", exception);
+            }
+        }
+    }
+
+    record BankOperationResponse(String status, String amount, BigDecimal walletBalance,
+                                 BigDecimal bankBalance) implements EconomyMessage {
+        public BankOperationResponse {
+            requireText(status, 32, "status");
+            requireText(amount, 32, "amount");
+            if (walletBalance != null && walletBalance.signum() < 0)
+                throw new IllegalArgumentException("Wallet balance cannot be negative.");
+            if (bankBalance != null && bankBalance.signum() < 0)
+                throw new IllegalArgumentException("Bank balance cannot be negative.");
+            if ("SUCCESS".equals(status) && (walletBalance == null || bankBalance == null))
+                throw new IllegalArgumentException("Successful bank operation must include both balances.");
+        }
+    }
 
     record RequestHistory(int page) implements EconomyMessage {
         public RequestHistory {

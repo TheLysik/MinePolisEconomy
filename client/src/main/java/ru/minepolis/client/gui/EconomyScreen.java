@@ -53,7 +53,7 @@ public final class EconomyScreen extends Screen {
     private static final List<Section> SECTIONS = List.of(
             new Section("Мой баланс", "Ваш счёт и доступные средства.", "ФИНАНСЫ"),
             new Section("Переводы", "Перевод Арконов другим игрокам.", "ФИНАНСЫ"),
-            new Section("Банк", "Вклады, накопления, проценты и снятие средств.", "ФИНАНСЫ"),
+            new Section("Банк", "Хранение средств, пополнение и снятие.", "ФИНАНСЫ"),
             new Section("Контракты", "Задания игроков и получение наград.", "ГОРОД"),
             new Section("Недвижимость", "Ваша недвижимость и доход от неё.", "ГОРОД"),
             new Section("Магазин аксессуаров", "Покупка и экипировка аксессуаров.", "КОЛЛЕКЦИЯ"),
@@ -77,6 +77,8 @@ public final class EconomyScreen extends Screen {
     private String transferAmount = "";
     private boolean transferAmountFocused;
     private boolean transferConfirm;
+    private String bankAmount = "";
+    private boolean bankAmountFocused;
 
     public EconomyScreen() {
         super(Component.literal("MinePolis"));
@@ -148,6 +150,8 @@ public final class EconomyScreen extends Screen {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 1) {
             renderTransfers(graphics, contentX, contentY + 46, contentRight, bottom);
+        } else if (activeSection == 2) {
+            renderBank(graphics, contentX, contentY + 46, contentRight, bottom);
         } else {
             renderSectionPlaceholder(graphics, contentX, contentY + 46, contentRight, bottom);
         }
@@ -248,10 +252,13 @@ public final class EconomyScreen extends Screen {
                             case "TRANSFER_RECEIVED" -> "Поступление";
                             case "ADMIN_DEPOSIT" -> "Начисление";
                             case "ADMIN_WITHDRAW" -> "Списание";
+                            case "BANK_DEPOSIT" -> "Пополнение банка";
+                            case "BANK_WITHDRAW" -> "Снятие из банка";
                             default -> entry.type();
                         };
                         boolean positive = "TRANSFER_RECEIVED".equals(entry.type())
-                                || "ADMIN_DEPOSIT".equals(entry.type());
+                                || "ADMIN_DEPOSIT".equals(entry.type())
+                                || "BANK_WITHDRAW".equals(entry.type());
                         int amountColor = positive ? 0xFF65D6A0 : 0xFFFF8585;
                         String other = font.plainSubstrByWidth(entry.counterpartyName(), 112);
                         String amount = (positive ? "+" : "−") + entry.amount() + " " + EconomyClientState.currencySymbol();
@@ -380,6 +387,115 @@ public final class EconomyScreen extends Screen {
             case "RECIPIENT_OFFLINE" -> "Игрок больше не в сети.";
             case "RECIPIENT_NOT_FOUND" -> "Аккаунт получателя не найден.";
             default -> "Не удалось выполнить перевод.";
+        };
+    }
+
+
+    private void renderBank(GuiGraphics graphics, int x, int y, int right, int bottom) {
+        int middle = (x + right) / 2;
+        int cardBottom = y + 78;
+
+        graphics.fill(x, y, middle - 5, cardBottom, 0xFF050505);
+        drawBorder(graphics, x, y, middle - 5, cardBottom, 0xFF626A75);
+        graphics.fill(middle + 5, y, right, cardBottom, 0xFF050505);
+        drawBorder(graphics, middle + 5, y, right, cardBottom, 0xFF626A75);
+
+        graphics.drawString(font, "ИГРОВОЙ КОШЕЛЁК", x + 12, y + 11, MUTED_COLOR);
+        graphics.drawString(font, "БАНКОВСКИЙ СЧЁТ", middle + 17, y + 11, MUTED_COLOR);
+        graphics.drawString(font, formatBankBalance(EconomyClientState.balance()),
+                x + 12, y + 35, TEXT_COLOR);
+        graphics.drawString(font, formatBankBalance(EconomyClientState.bankBalance()),
+                middle + 17, y + 35, 0xFF73B7FF);
+        graphics.drawString(font, EconomyClientState.currencySymbol() + "  "
+                        + CurrencyFormatter.formatName(
+                        EconomyClientState.bankBalance() == null ? BigDecimal.ZERO : EconomyClientState.bankBalance(),
+                        EconomyClientState.currencyName()),
+                middle + 17, y + 55, ACCENT_COLOR);
+
+        int operationTop = y + 90;
+        int operationBottom = Math.min(y + 211, bottom - 38);
+        graphics.fill(x, operationTop, right, operationBottom, 0xFF050505);
+        drawBorder(graphics, x, operationTop, right, operationBottom, 0xFF626A75);
+        graphics.drawString(font, "ОПЕРАЦИЯ СО СЧЁТОМ", x + 12, operationTop + 10, TEXT_COLOR);
+        graphics.drawString(font, "СУММА В АРКОНАХ", x + 12, operationTop + 34, MUTED_COLOR);
+
+        int inputTop = operationTop + 49;
+        drawBorder(graphics, x + 12, inputTop, right - 12, inputTop + 27,
+                bankAmountFocused ? 0xFF73B7FF : 0xFF626A75);
+        String input = bankAmount.isEmpty() ? "Введите сумму" : bankAmount;
+        graphics.drawString(font, input, x + 21, inputTop + 9,
+                bankAmount.isEmpty() ? 0xFF777E88 : TEXT_COLOR);
+        if (bankAmountFocused && (Util.getMillis() / 500L) % 2L == 0L) {
+            int cursorX = x + 21 + font.width(bankAmount);
+            graphics.fill(cursorX, inputTop + 7, cursorX + 1, inputTop + 20, TEXT_COLOR);
+        }
+
+        int buttonTop = operationTop + 84;
+        int buttonMiddle = (x + right) / 2;
+        boolean pending = EconomyClientState.bankOperationStatus()
+                == EconomyClientState.BankOperationStatus.PENDING;
+        boolean actionable = !pending && validBankAmount();
+        drawBorder(graphics, x + 12, buttonTop, buttonMiddle - 5, buttonTop + 25, 0xFF477E65);
+        drawBorder(graphics, buttonMiddle + 5, buttonTop, right - 12, buttonTop + 25, 0xFF4B6E91);
+        graphics.drawCenteredString(font, "Положить в банк",
+                (x + 12 + buttonMiddle - 5) / 2, buttonTop + 8,
+                actionable ? 0xFF65D6A0 : 0xFF555555);
+        graphics.drawCenteredString(font, "Снять в кошелёк",
+                (buttonMiddle + 5 + right - 12) / 2, buttonTop + 8,
+                actionable ? 0xFF73B7FF : 0xFF555555);
+
+        int statusY = buttonTop + 32;
+        switch (EconomyClientState.bankStatus()) {
+            case IDLE, LOADING -> graphics.drawString(font, "Загружаем банковский счёт...",
+                    x + 12, statusY, MUTED_COLOR);
+            case ERROR -> graphics.drawString(font, "Не удалось загрузить банковский счёт.",
+                    x + 12, statusY, 0xFFFF8585);
+            case READY -> {
+                switch (EconomyClientState.bankOperationStatus()) {
+                    case PENDING -> graphics.drawString(font, "Проводим операцию...",
+                            x + 12, statusY, MUTED_COLOR);
+                    case SUCCESS -> graphics.drawString(font, "Операция выполнена успешно.",
+                            x + 12, statusY, 0xFF65D6A0);
+                    case ERROR -> graphics.drawString(font, bankOperationErrorText(
+                                    EconomyClientState.bankOperationCode()),
+                            x + 12, statusY, 0xFFFF8585);
+                    default -> graphics.drawString(font, "Средства перемещаются между кошельком и банком.",
+                            x + 12, statusY, MUTED_COLOR);
+                }
+            }
+        }
+    }
+
+    private String formatBankBalance(BigDecimal value) {
+        if (value == null) return EconomyClientState.bankStatus() == EconomyClientState.BankStatus.ERROR
+                ? "Недоступно" : "Загрузка...";
+        String pattern = EconomyClientState.decimalPlaces() == 0
+                ? "#,##0" : "#,##0." + "0".repeat(EconomyClientState.decimalPlaces());
+        DecimalFormat format = new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.US));
+        return format.format(value) + " " + EconomyClientState.currencySymbol();
+    }
+
+    private boolean validBankAmount() {
+        if (bankAmount.isBlank()) return false;
+        try {
+            BigDecimal amount = new BigDecimal(bankAmount);
+            return amount.signum() > 0
+                    && amount.compareTo(new BigDecimal("999999999999999.9999")) <= 0
+                    && amount.stripTrailingZeros().scale() <= EconomyClientState.decimalPlaces();
+        } catch (NumberFormatException exception) {
+            return false;
+        }
+    }
+
+    private String bankOperationErrorText(String code) {
+        if (code == null) return "Не удалось выполнить операцию.";
+        return switch (code) {
+            case "INSUFFICIENT_FUNDS" -> "Недостаточно средств на выбранном счёте.";
+            case "INVALID_AMOUNT", "invalid_amount" -> "Проверьте введённую сумму.";
+            case "not_connected" -> "Нет соединения с сервером.";
+            case "request_cooldown" -> "Подождите немного перед следующей операцией.";
+            case "bank_unavailable" -> "Банковский счёт временно недоступен.";
+            default -> "Банковская операция не выполнена.";
         };
     }
 
@@ -541,6 +657,7 @@ public final class EconomyScreen extends Screen {
                 if (mouseX >= right - 58 && mouseX < right - 38) {
                     if (activeSection == 8) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
+                    else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else EconomyClientNetwork.requestBalance();
                     return true;
                 }
@@ -548,6 +665,36 @@ public final class EconomyScreen extends Screen {
                     onClose();
                     return true;
                 }
+            }
+
+            if (activeSection == 2) {
+                int bankX = left + SIDEBAR_WIDTH + 18;
+                int bankY = top + 65 + 46;
+                int bankRight = right - 18;
+                int operationTop = bankY + 90;
+                int inputTop = operationTop + 49;
+                if (mouseX >= bankX + 12 && mouseX < bankRight - 12
+                        && mouseY >= inputTop && mouseY < inputTop + 27) {
+                    bankAmountFocused = true;
+                    return true;
+                }
+                bankAmountFocused = false;
+                int buttonTop = operationTop + 84;
+                int buttonMiddle = (bankX + bankRight) / 2;
+                boolean pending = EconomyClientState.bankOperationStatus()
+                        == EconomyClientState.BankOperationStatus.PENDING;
+                if (!pending && validBankAmount()
+                        && mouseY >= buttonTop && mouseY < buttonTop + 25) {
+                    if (mouseX >= bankX + 12 && mouseX < buttonMiddle - 5) {
+                        EconomyClientNetwork.bankOperation(true, bankAmount);
+                        return true;
+                    }
+                    if (mouseX >= buttonMiddle + 5 && mouseX < bankRight - 12) {
+                        EconomyClientNetwork.bankOperation(false, bankAmount);
+                        return true;
+                    }
+                }
+                return true;
             }
 
             if (activeSection == 1) {
@@ -632,6 +779,11 @@ public final class EconomyScreen extends Screen {
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
                     activeSection = index;
                     if (activeSection == 8) EconomyClientNetwork.requestHistory(0);
+                    if (activeSection == 2) {
+                        bankAmount = "";
+                        bankAmountFocused = false;
+                        EconomyClientNetwork.requestBankBalance();
+                    }
                     if (activeSection == 1) {
                         EconomyClientNetwork.requestPlayers();
                         selectedPlayerIndex = -1;
@@ -669,6 +821,13 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
+        if (activeSection == 2 && bankAmountFocused && !closing) {
+            if ((codePoint >= '0' && codePoint <= '9' || codePoint == '.' || codePoint == ',')
+                    && bankAmount.length() < 24) {
+                bankAmount += codePoint == ',' ? "." : Character.toString(codePoint);
+                return true;
+            }
+        }
         if (activeSection == 1 && transferAmountFocused && !closing) {
             if ((codePoint >= '0' && codePoint <= '9' || codePoint == '.' || codePoint == ',')
                     && transferAmount.length() < 24) {
@@ -705,6 +864,11 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (activeSection == 2 && bankAmountFocused && !closing
+                && keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            if (!bankAmount.isEmpty()) bankAmount = bankAmount.substring(0, bankAmount.length() - 1);
+            return true;
+        }
         if (activeSection == 1 && transferAmountFocused && !closing
                 && keyCode == GLFW.GLFW_KEY_BACKSPACE) {
             if (!transferAmount.isEmpty()) transferAmount = transferAmount.substring(0, transferAmount.length() - 1);

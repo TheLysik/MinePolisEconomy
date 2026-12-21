@@ -24,6 +24,10 @@ public final class EconomyProtocol {
     private static final int PLAYERS_RESPONSE = 7;
     private static final int REQUEST_TRANSFER = 8;
     private static final int TRANSFER_RESPONSE = 9;
+    private static final int REQUEST_BANK_BALANCE = 10;
+    private static final int BANK_BALANCE_RESPONSE = 11;
+    private static final int REQUEST_BANK_OPERATION = 12;
+    private static final int BANK_OPERATION_RESPONSE = 13;
 
     private EconomyProtocol() { }
 
@@ -35,6 +39,23 @@ public final class EconomyProtocol {
                 out.writeByte(PROTOCOL_VERSION);
                 if (message instanceof EconomyMessage.RequestBalance) {
                     out.writeByte(REQUEST_BALANCE);
+                } else if (message instanceof EconomyMessage.RequestBankBalance) {
+                    out.writeByte(REQUEST_BANK_BALANCE);
+                } else if (message instanceof EconomyMessage.BankBalanceResponse response) {
+                    out.writeByte(BANK_BALANCE_RESPONSE);
+                    writeString(out, response.balance().toPlainString(), 32);
+                } else if (message instanceof EconomyMessage.RequestBankOperation request) {
+                    out.writeByte(REQUEST_BANK_OPERATION);
+                    out.writeBoolean(request.deposit());
+                    writeString(out, request.amount(), 32);
+                } else if (message instanceof EconomyMessage.BankOperationResponse response) {
+                    out.writeByte(BANK_OPERATION_RESPONSE);
+                    writeString(out, response.status(), 32);
+                    writeString(out, response.amount(), 32);
+                    out.writeBoolean(response.walletBalance() != null);
+                    if (response.walletBalance() != null) writeString(out, response.walletBalance().toPlainString(), 32);
+                    out.writeBoolean(response.bankBalance() != null);
+                    if (response.bankBalance() != null) writeString(out, response.bankBalance().toPlainString(), 32);
                 } else if (message instanceof EconomyMessage.BalanceResponse response) {
                     out.writeByte(BALANCE_RESPONSE);
                     writeString(out, response.balance().toPlainString(), 32);
@@ -98,6 +119,18 @@ public final class EconomyProtocol {
             int type = in.readUnsignedByte();
             EconomyMessage result = switch (type) {
                 case REQUEST_BALANCE -> new EconomyMessage.RequestBalance();
+                case REQUEST_BANK_BALANCE -> new EconomyMessage.RequestBankBalance();
+                case BANK_BALANCE_RESPONSE -> new EconomyMessage.BankBalanceResponse(
+                        parseDecimal(readString(in, 32)));
+                case REQUEST_BANK_OPERATION -> new EconomyMessage.RequestBankOperation(
+                        in.readBoolean(), readString(in, 32));
+                case BANK_OPERATION_RESPONSE -> {
+                    String status = readString(in, 32);
+                    String amount = readString(in, 32);
+                    BigDecimal wallet = in.readBoolean() ? parseDecimal(readString(in, 32)) : null;
+                    BigDecimal bank = in.readBoolean() ? parseDecimal(readString(in, 32)) : null;
+                    yield new EconomyMessage.BankOperationResponse(status, amount, wallet, bank);
+                }
                 case BALANCE_RESPONSE -> new EconomyMessage.BalanceResponse(
                         parseDecimal(readString(in, 32)), readString(in, 48), readString(in, 12), in.readUnsignedByte());
                 case ERROR_RESPONSE -> new EconomyMessage.ErrorResponse(readString(in, 64));

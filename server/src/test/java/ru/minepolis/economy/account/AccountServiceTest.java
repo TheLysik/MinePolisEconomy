@@ -251,6 +251,19 @@ class AccountServiceTest {
     }
 
     @Test
+    void rejectsBankAmountsAboveDatabaseDecimalCapacity() {
+        InMemoryAccountRepository repository = new InMemoryAccountRepository();
+        AccountService service = new AccountService(repository, BigDecimal.ZERO, 2);
+        UUID playerId = UUID.randomUUID();
+
+        BankOperationResult result = service.depositToBank(playerId,
+                new BigDecimal("1000000000000000.00")).toCompletableFuture().join();
+
+        assertEquals(BankOperationResult.Status.INVALID_AMOUNT, result.status());
+        assertTrue(repository.bankBalances.isEmpty());
+    }
+
+    @Test
     void rejectsInvalidBankAmountsWithoutCallingRepository() {
         InMemoryAccountRepository repository = new InMemoryAccountRepository();
         AccountService service = new AccountService(repository, BigDecimal.ZERO, 2);

@@ -13,6 +13,8 @@ import java.util.function.Consumer;
  */
 public final class AccountService {
 
+    private static final BigDecimal MAX_ACCOUNT_BALANCE = new BigDecimal("999999999999999.9999");
+
     private final AccountRepository repository;
     private final BigDecimal startingBalance;
     private final int decimalPlaces;
@@ -74,7 +76,7 @@ public final class AccountService {
     private CompletionStage<BankOperationResult> executeBankOperation(
             UUID playerId, BigDecimal amount, boolean deposit) {
         Objects.requireNonNull(playerId, "playerId");
-        if (!isValidAmount(amount)) {
+        if (!isValidAmount(amount) || amount.compareTo(MAX_ACCOUNT_BALANCE) > 0) {
             return CompletableFuture.completedFuture(new BankOperationResult(
                     BankOperationResult.Status.INVALID_AMOUNT, null, null));
         }

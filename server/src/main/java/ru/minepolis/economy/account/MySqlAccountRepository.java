@@ -21,6 +21,7 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
 
     private static final String TABLE_NAME = "minepolis_accounts";
     private static final String BANK_TABLE_NAME = "minepolis_bank_accounts";
+    private static final BigDecimal MAX_ACCOUNT_BALANCE = new BigDecimal("999999999999999.9999");
 
     private final DataSource dataSource;
     private final Executor databaseExecutor;
@@ -378,6 +379,12 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
 
                     BigDecimal bankBefore = lockBankBalance(connection, playerId);
                     BigDecimal available = deposit ? walletBefore.balance() : bankBefore;
+                    BigDecimal destinationBefore = deposit ? bankBefore : walletBefore.balance();
+                    if (destinationBefore.add(amount).compareTo(MAX_ACCOUNT_BALANCE) > 0) {
+                        connection.rollback();
+                        return new BankOperationResult(
+                                BankOperationResult.Status.INVALID_AMOUNT, walletBefore, bankBefore);
+                    }
                     if (available.compareTo(amount) < 0) {
                         connection.rollback();
                         return new BankOperationResult(

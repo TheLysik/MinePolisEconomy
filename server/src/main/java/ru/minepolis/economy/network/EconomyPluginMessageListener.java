@@ -12,6 +12,7 @@ import ru.minepolis.economy.MinePolisEconomy;
 import ru.minepolis.economy.account.AccountService;
 import ru.minepolis.economy.account.EconomyAccount;
 import ru.minepolis.economy.account.EconomyTransaction;
+import ru.minepolis.economy.account.BankOperationResult;
 import ru.minepolis.economy.account.TransferOperationResult;
 
 import java.math.BigDecimal;
@@ -45,7 +46,9 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         if (!(decoded instanceof EconomyMessage.RequestBalance)
                 && !(decoded instanceof EconomyMessage.RequestHistory)
                 && !(decoded instanceof EconomyMessage.RequestPlayers)
-                && !(decoded instanceof EconomyMessage.RequestTransfer)) return;
+                && !(decoded instanceof EconomyMessage.RequestTransfer)
+                && !(decoded instanceof EconomyMessage.RequestBankBalance)
+                && !(decoded instanceof EconomyMessage.RequestBankOperation)) return;
 
         UUID playerId = player.getUniqueId();
         long now = System.nanoTime();
@@ -57,7 +60,10 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
             }
             return previous;
         });
-        if (!accepted.get()) return;
+        if (!accepted.get()) {
+            sendError(player, "request_cooldown");
+            return;
+        }
 
         final AccountService service;
         try { service = plugin.getAccountService(); }
@@ -70,6 +76,16 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                     sendError(player, "account_unavailable");
                 } else sendBalance(player, account);
             });
+        } else if (decoded instanceof EconomyMessage.RequestBankBalance) {
+            service.getBankBalance(playerId).whenComplete((balance, error) -> {
+                if (error != null || balance == null) {
+                    if (error != null) plugin.getLogger().log(Level.WARNING,
+                            "Could not load bank balance for " + playerId, error);
+                    sendError(player, "bank_unavailable");
+                } else sendResponse(player, EconomyProtocol.encode(new EconomyMessage.BankBalanceResponse(balance)));
+            });
+        } else if (decoded instanceof EconomyMessage.RequestBankOperation request) {
+            handleBankOperation(player, request, service);
         } else if (decoded instanceof EconomyMessage.RequestPlayers) {
             sendOnlinePlayers(player);
         } else if (decoded instanceof EconomyMessage.RequestTransfer request) {
@@ -90,6 +106,41 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 sendHistory(player, page, hasNext, pageEntries);
             });
         }
+    }
+
+
+    private void handleBankOperation(Player player, EconomyMessage.RequestBankOperation request,
+                                     AccountService service) {
+        final BigDecimal amount;
+        try {
+            amount = new BigDecimal(request.amount());
+        } catch (NumberFormatException exception) {
+            sendBankOperationResult(player, "INVALID_AMOUNT", request.amount(), null, null);
+            return;
+        }
+
+        UUID playerId = player.getUniqueId();
+        service.getOrCreateAccount(playerId)
+                .thenCompose(ignored -> request.deposit()
+                        ? service.depositToBank(playerId, amount)
+                        : service.withdrawFromBank(playerId, amount))
+                .whenComplete((result, error) -> runOnMainThread(() -> {
+                    if (error != null || result == null) {
+                        if (error != null) plugin.getLogger().log(Level.WARNING,
+                                "Bank operation failed for " + playerId, error);
+                        sendBankOperationResult(player, "FAILED", request.amount(), null, null);
+                        return;
+                    }
+                    EconomyAccount wallet = result.walletAccount();
+                    sendBankOperationResult(player, result.status().name(), request.amount(),
+                            wallet == null ? null : wallet.balance(), result.bankBalance());
+                }));
+    }
+
+    private void sendBankOperationResult(Player player, String status, String amount,
+                                         BigDecimal walletBalance, BigDecimal bankBalance) {
+        sendResponse(player, EconomyProtocol.encode(new EconomyMessage.BankOperationResponse(
+                status, amount, walletBalance, bankBalance)));
     }
 
     private void sendOnlinePlayers(Player requester) {

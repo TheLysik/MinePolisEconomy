@@ -35,6 +35,26 @@ public final class EconomyClientNetwork {
         send(new EconomyMessage.RequestPlayers(), 2);
     }
 
+    public static void requestBankBalance() {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setBankError("not_connected"); return;
+        }
+        EconomyClientState.setBankLoading();
+        send(new EconomyMessage.RequestBankBalance(), 4);
+    }
+
+    public static void bankOperation(boolean deposit, String amount) {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setBankOperationError("not_connected"); return;
+        }
+        try {
+            EconomyClientState.setBankOperationPending(amount);
+            send(new EconomyMessage.RequestBankOperation(deposit, amount), 5);
+        } catch (IllegalArgumentException exception) {
+            EconomyClientState.setBankOperationError("invalid_amount");
+        }
+    }
+
     public static void transfer(UUID recipientId, String amount) {
         if (Minecraft.getInstance().getConnection() == null) {
             EconomyClientState.setTransferError("not_connected"); return;
@@ -55,6 +75,8 @@ public final class EconomyClientNetwork {
                 case 1 -> EconomyClientState.setHistoryError("server_channel_unavailable");
                 case 2 -> EconomyClientState.setPlayersError();
                 case 3 -> EconomyClientState.setTransferError("server_channel_unavailable");
+                case 4 -> EconomyClientState.setBankError("server_channel_unavailable");
+                case 5 -> EconomyClientState.setBankOperationError("server_channel_unavailable");
                 default -> EconomyClientState.setError("server_channel_unavailable");
             }
         }
@@ -79,6 +101,11 @@ public final class EconomyClientNetwork {
             EconomyClientState.setOnlinePlayers(response.players());
         } else if (message instanceof EconomyMessage.TransferResponse response) {
             EconomyClientState.setTransferResult(response.status(), response.recipientName(), response.amount());
+        } else if (message instanceof EconomyMessage.BankBalanceResponse response) {
+            EconomyClientState.setBankBalance(response.balance());
+        } else if (message instanceof EconomyMessage.BankOperationResponse response) {
+            EconomyClientState.setBankOperationResult(response.status(), response.amount(),
+                    response.walletBalance(), response.bankBalance());
         } else if (message instanceof EconomyMessage.ErrorResponse response) {
             if (EconomyClientState.historyStatus() == EconomyClientState.HistoryStatus.LOADING)
                 EconomyClientState.setHistoryError(response.code());
@@ -86,6 +113,10 @@ public final class EconomyClientNetwork {
                 EconomyClientState.setPlayersError();
             else if (EconomyClientState.transferStatus() == EconomyClientState.TransferStatus.PENDING)
                 EconomyClientState.setTransferError(response.code());
+            else if (EconomyClientState.bankStatus() == EconomyClientState.BankStatus.LOADING)
+                EconomyClientState.setBankError(response.code());
+            else if (EconomyClientState.bankOperationStatus() == EconomyClientState.BankOperationStatus.PENDING)
+                EconomyClientState.setBankOperationError(response.code());
             else EconomyClientState.setError(response.code());
         }
     }

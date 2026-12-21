@@ -86,6 +86,34 @@ class EconomyProtocolTest {
                 UUID.randomUUID(), "not-a-number"));
     }
 
+
+    @Test
+    void bankMessagesRoundTrip() {
+        EconomyMessage.RequestBankBalance balanceRequest = new EconomyMessage.RequestBankBalance();
+        assertEquals(balanceRequest, EconomyProtocol.decode(EconomyProtocol.encode(balanceRequest)));
+
+        EconomyMessage.BankBalanceResponse balance = new EconomyMessage.BankBalanceResponse(
+                new BigDecimal("9876.50"));
+        assertEquals(balance, EconomyProtocol.decode(EconomyProtocol.encode(balance)));
+
+        EconomyMessage.RequestBankOperation deposit = new EconomyMessage.RequestBankOperation(true, "125.50");
+        assertEquals(deposit, EconomyProtocol.decode(EconomyProtocol.encode(deposit)));
+
+        EconomyMessage.BankOperationResponse response = new EconomyMessage.BankOperationResponse(
+                "SUCCESS", "125.50", new BigDecimal("874.50"), new BigDecimal("125.50"));
+        assertEquals(response, EconomyProtocol.decode(EconomyProtocol.encode(response)));
+    }
+
+    @Test
+    void rejectsNegativeBankBalancesAndInvalidBankOperations() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new EconomyMessage.BankBalanceResponse(new BigDecimal("-0.01")));
+        assertThrows(IllegalArgumentException.class,
+                () -> new EconomyMessage.RequestBankOperation(false, "0"));
+        assertThrows(IllegalArgumentException.class,
+                () -> new EconomyMessage.BankOperationResponse("SUCCESS", "1", null, new BigDecimal("1")));
+    }
+
     @Test
     void errorResponseRoundTrips() {
         EconomyMessage.ErrorResponse expected = new EconomyMessage.ErrorResponse("account_unavailable");

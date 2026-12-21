@@ -22,6 +22,11 @@ public final class EconomyClientState {
     private static String transferCode;
     private static String transferRecipient;
     private static String transferAmount;
+    private static BankStatus bankStatus = BankStatus.IDLE;
+    private static BigDecimal bankBalance;
+    private static BankOperationStatus bankOperationStatus = BankOperationStatus.IDLE;
+    private static String bankOperationCode;
+    private static String bankOperationAmount;
 
     private EconomyClientState() { }
     public static void setLoading() { status = Status.LOADING; balance = null; errorCode = null; }
@@ -49,6 +54,42 @@ public final class EconomyClientState {
     public static void setTransferError(String code) {
         transferCode = code; transferStatus = TransferStatus.ERROR;
     }
+    public static void setBankLoading() {
+        bankStatus = BankStatus.LOADING;
+        bankOperationStatus = BankOperationStatus.IDLE;
+        bankOperationCode = null;
+        bankOperationAmount = null;
+    }
+    public static void setBankBalance(BigDecimal value) {
+        bankBalance = value;
+        bankStatus = BankStatus.READY;
+    }
+    public static void setBankError(String code) {
+        errorCode = code;
+        bankStatus = BankStatus.ERROR;
+    }
+    public static void setBankOperationPending(String amount) {
+        bankOperationStatus = BankOperationStatus.PENDING;
+        bankOperationAmount = amount;
+        bankOperationCode = null;
+    }
+    public static void setBankOperationResult(String status, String amount,
+                                               BigDecimal wallet, BigDecimal bank) {
+        bankOperationCode = status;
+        bankOperationAmount = amount;
+        bankOperationStatus = "SUCCESS".equals(status)
+                ? BankOperationStatus.SUCCESS : BankOperationStatus.ERROR;
+        if (bank != null) setBankBalance(bank);
+        if (wallet != null) {
+            balance = wallet;
+            status = Status.READY;
+            errorCode = null;
+        }
+    }
+    public static void setBankOperationError(String code) {
+        bankOperationCode = code;
+        bankOperationStatus = BankOperationStatus.ERROR;
+    }
     public static void resetTransfer() {
         transferStatus = TransferStatus.IDLE; transferCode = null;
         transferRecipient = null; transferAmount = null;
@@ -57,6 +98,8 @@ public final class EconomyClientState {
         balance = null; errorCode = null; status = Status.IDLE;
         history = List.of(); historyPage = 0; historyHasNext = false; historyStatus = HistoryStatus.IDLE;
         onlinePlayers = List.of(); playersStatus = PlayersStatus.IDLE; resetTransfer();
+        bankStatus = BankStatus.IDLE; bankBalance = null;
+        bankOperationStatus = BankOperationStatus.IDLE; bankOperationCode = null; bankOperationAmount = null;
     }
     public static Status status() { return status; }
     public static BigDecimal balance() { return balance; }
@@ -74,6 +117,13 @@ public final class EconomyClientState {
     public static String transferCode() { return transferCode; }
     public static String transferRecipient() { return transferRecipient; }
     public static String transferAmount() { return transferAmount; }
+    public static BankStatus bankStatus() { return bankStatus; }
+    public static BigDecimal bankBalance() { return bankBalance; }
+    public static BankOperationStatus bankOperationStatus() { return bankOperationStatus; }
+    public static String bankOperationCode() { return bankOperationCode; }
+    public static String bankOperationAmount() { return bankOperationAmount; }
+    public enum BankStatus { IDLE, LOADING, READY, ERROR }
+    public enum BankOperationStatus { IDLE, PENDING, SUCCESS, ERROR }
     public enum Status { IDLE, LOADING, READY, ERROR }
     public enum HistoryStatus { IDLE, LOADING, READY, ERROR }
     public enum PlayersStatus { IDLE, LOADING, READY, ERROR }
