@@ -38,7 +38,7 @@ public final class CosmeticRenderHandler {
         AccessoryDefinition definition = AccessoryCatalog.find(accessoryId).orElse(null);
         if (definition == null) return;
 
-        ItemStack model = CosmeticPreviewItems.iconFor(definition.type());
+        ItemStack model = CosmeticPreviewItems.iconFor(definition);
         var pose = event.getPoseStack();
         pose.pushPose();
         switch (definition.type()) {
