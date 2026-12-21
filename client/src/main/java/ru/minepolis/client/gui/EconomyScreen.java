@@ -603,7 +603,7 @@ public final class EconomyScreen extends Screen {
             graphics.drawString(font, trimContractText(contract.title(), 33), x + 14, cardY + 7, TEXT_COLOR);
             graphics.drawString(font, trimContractText(contract.description(), 42), x + 14, cardY + 22, MUTED_COLOR);
             String ownerLine = "ЗАКАЗЧИК: " + contract.creatorName();
-            if (contractFilter == 2 && contract.workerName() != null) ownerLine = "ЗАКАЗЧИК: " + contract.creatorName();
+            if (contractFilter == 1) ownerLine = "ИСПОЛНИТЕЛЬ: " + (contract.workerName() == null ? "не назначен" : contract.workerName());
             graphics.drawString(font, trimContractText(ownerLine, 34), x + 14, cardY + 38, MUTED_COLOR);
             graphics.drawString(font, contract.reward() + " ✦", right - 110, cardY + 8, SECTION_COLORS[0]);
             String action = contractActionLabel(contract);
@@ -1111,7 +1111,7 @@ public final class EconomyScreen extends Screen {
             if (contractInputFocus == 0 && codePoint >= 32 && codePoint != 127 && contractTitle.length() < 80) {
                 contractTitle += codePoint; return true;
             }
-            if (contractInputFocus == 1 && codePoint >= 32 && codePoint != 127 && contractDescription.length() < 140) {
+            if (contractInputFocus == 1 && codePoint >= 32 && codePoint != 127 && contractDescription.length() < 120) {
                 contractDescription += codePoint; return true;
             }
             if (contractInputFocus == 2 && ((codePoint >= '0' && codePoint <= '9') || codePoint == '.' || codePoint == ',')
