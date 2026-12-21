@@ -17,4 +17,9 @@ tasks.named('test') {
 
 tasks.named('jar') {
     archiveClassifier = ''
+
+    // The Paper plugin is distributed as a standalone JAR. Include the shared
+    // protocol classes because Paper does not load Gradle project dependencies.
+    dependsOn project(':common').tasks.named('classes')
+    from project(':common').sourceSets.main.output
 }
