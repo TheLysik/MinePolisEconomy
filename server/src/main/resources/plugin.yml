@@ -5,6 +5,10 @@ api-version: '1.21'
 author: MinePolis
 description: Server-side economy foundation for MinePolis.
 
+libraries:
+  - com.zaxxer:HikariCP:6.2.1
+  - com.mysql:mysql-connector-j:9.1.0
+
 commands:
   minepolis:
     description: Opens the MinePolis economy interface.
