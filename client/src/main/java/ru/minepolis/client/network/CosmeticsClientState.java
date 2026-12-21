@@ -3,12 +3,16 @@ package ru.minepolis.client.network;
 import ru.minepolis.common.EconomyMessage;
 
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Client-side snapshot of the server-authoritative cosmetics collection. */
 public final class CosmeticsClientState {
     private static List<EconomyMessage.CosmeticEntry> entries = List.of();
     private static String lastStatus;
     private static boolean loading;
+    private static final Map<UUID, String> EQUIPPED_BY_PLAYER = new ConcurrentHashMap<>();
 
     private CosmeticsClientState() { }
 
@@ -27,5 +31,12 @@ public final class CosmeticsClientState {
     public static boolean isEquipped(String id) {
         return entries.stream().anyMatch(entry -> entry.accessoryId().equals(id) && entry.equipped());
     }
-    public static void reset() { entries = List.of(); lastStatus = null; loading = false; }
+    public static void setPlayerAccessory(UUID playerId, String accessoryId) {
+        if (accessoryId == null) EQUIPPED_BY_PLAYER.remove(playerId);
+        else EQUIPPED_BY_PLAYER.put(playerId, accessoryId);
+    }
+    public static String equippedFor(UUID playerId) { return EQUIPPED_BY_PLAYER.get(playerId); }
+    public static void reset() {
+        entries = List.of(); lastStatus = null; loading = false; EQUIPPED_BY_PLAYER.clear();
+    }
 }
