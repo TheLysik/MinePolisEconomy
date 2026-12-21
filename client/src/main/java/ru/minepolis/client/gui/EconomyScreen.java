@@ -79,6 +79,12 @@ public final class EconomyScreen extends Screen {
     private boolean transferConfirm;
     private String bankAmount = "";
     private boolean bankAmountFocused;
+    private int contractFilter;
+    private boolean contractCreateMode;
+    private int contractInputFocus = -1;
+    private String contractTitle = "";
+    private String contractDescription = "";
+    private String contractReward = "";
 
     public EconomyScreen() {
         super(Component.literal("MinePolis"));
@@ -152,6 +158,8 @@ public final class EconomyScreen extends Screen {
             renderTransfers(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 2) {
             renderBank(graphics, contentX, contentY + 46, contentRight, bottom);
+        } else if (activeSection == 3) {
+            renderContracts(graphics, contentX, contentY + 46, contentRight, bottom, uiMouseX, uiMouseY);
         } else {
             renderSectionPlaceholder(graphics, contentX, contentY + 46, contentRight, bottom);
         }
@@ -537,6 +545,139 @@ public final class EconomyScreen extends Screen {
         }
     }
 
+
+    private void renderContracts(GuiGraphics graphics, int x, int y, int right, int bottom, int mouseX, int mouseY) {
+        int width = right - x;
+        if (contractCreateMode) {
+            graphics.drawString(font, "НОВАЯ ЗАЯВКА", x + 8, y + 3, ACCENT_COLOR);
+            graphics.drawString(font, "НАГРАДА БУДЕТ ЗАРЕЗЕРВИРОВАНА ДО ПОДТВЕРЖДЕНИЯ РАБОТЫ",
+                    x + 8, y + 18, MUTED_COLOR);
+            drawContractInput(graphics, x + 8, y + 40, width - 16, 23, "Название работы", contractTitle, contractInputFocus == 0);
+            drawContractInput(graphics, x + 8, y + 75, width - 16, 36, "Описание и место выполнения", contractDescription, contractInputFocus == 1);
+            drawContractInput(graphics, x + 8, y + 124, 160, 23, "Оплата в Арконах", contractReward, contractInputFocus == 2);
+            drawContractButton(graphics, x + 8, y + 166, 132, 25, "ОПУБЛИКОВАТЬ", true,
+                    mouseX, mouseY, 0xFF65D6A0);
+            drawContractButton(graphics, x + 150, y + 166, 90, 25, "ОТМЕНА", true,
+                    mouseX, mouseY, TEXT_COLOR);
+            if (EconomyClientState.contractOperationCode() != null
+                    && !"PENDING".equals(EconomyClientState.contractOperationCode())) {
+                graphics.drawString(font, contractStatusText(EconomyClientState.contractOperationCode()),
+                        x + 252, y + 174, 0xFFFF8585);
+            } else if ("PENDING".equals(EconomyClientState.contractOperationCode())) {
+                graphics.drawString(font, "ПУБЛИКАЦИЯ...", x + 252, y + 174, MUTED_COLOR);
+            }
+            return;
+        }
+
+        String[] tabs = {"ДОСТУПНЫЕ", "МОИ ЗАЯВКИ", "МОЯ РАБОТА"};
+        int[] tabX = {x + 4, x + 100, x + 220};
+        int[] tabW = {88, 112, 100};
+        for (int i = 0; i < tabs.length; i++) {
+            boolean selected = contractFilter == i;
+            drawContractButton(graphics, tabX[i], y + 1, tabW[i], 22, tabs[i], selected,
+                    mouseX, mouseY, selected ? SECTION_COLORS[3] : TEXT_COLOR);
+        }
+        drawContractButton(graphics, right - 112, y + 1, 104, 22, "+ СОЗДАТЬ", true,
+                mouseX, mouseY, SECTION_COLORS[0]);
+
+        if (EconomyClientState.contractsStatus() == EconomyClientState.ContractsStatus.LOADING) {
+            graphics.drawCenteredString(font, "ЗАГРУЗКА ЗАЯВОК...", (x + right) / 2, y + 100, MUTED_COLOR);
+            return;
+        }
+        if (EconomyClientState.contractsStatus() == EconomyClientState.ContractsStatus.ERROR) {
+            graphics.drawCenteredString(font, "НЕ УДАЛОСЬ ЗАГРУЗИТЬ ЗАЯВКИ", (x + right) / 2, y + 100, 0xFFFF8585);
+            return;
+        }
+        List<EconomyMessage.ContractEntry> contracts = EconomyClientState.contracts();
+        if (contracts.isEmpty()) {
+            graphics.drawCenteredString(font, contractFilter == 0 ? "ПОКА НЕТ ДОСТУПНЫХ ЗАЯВОК"
+                    : "ЗДЕСЬ ПОКА ПУСТО", (x + right) / 2, y + 92, MUTED_COLOR);
+            return;
+        }
+        int rowY = y + 31;
+        for (int i = 0; i < contracts.size() && i < 3; i++) {
+            EconomyMessage.ContractEntry contract = contracts.get(i);
+            int cardY = rowY + i * 62;
+            graphics.fill(x + 4, cardY, right - 4, cardY + 56, 0xFF050505);
+            drawBorder(graphics, x + 4, cardY, right - 4, cardY + 56, 0xFFFFFFFF);
+            graphics.drawString(font, trimContractText(contract.title(), 33), x + 14, cardY + 7, TEXT_COLOR);
+            graphics.drawString(font, trimContractText(contract.description(), 42), x + 14, cardY + 22, MUTED_COLOR);
+            String ownerLine = "ЗАКАЗЧИК: " + contract.creatorName();
+            if (contractFilter == 2 && contract.workerName() != null) ownerLine = "ЗАКАЗЧИК: " + contract.creatorName();
+            graphics.drawString(font, trimContractText(ownerLine, 34), x + 14, cardY + 38, MUTED_COLOR);
+            graphics.drawString(font, contract.reward() + " ✦", right - 110, cardY + 8, SECTION_COLORS[0]);
+            String action = contractActionLabel(contract);
+            if (!action.isEmpty()) {
+                int buttonX = right - 112;
+                drawContractButton(graphics, buttonX, cardY + 29, 98, 21, action, true,
+                        mouseX, mouseY, SECTION_COLORS[3]);
+            } else {
+                graphics.drawString(font, contractStatusLabel(contract.status()), right - 110, cardY + 35, MUTED_COLOR);
+            }
+        }
+        String op = EconomyClientState.contractOperationCode();
+        if (op != null && !"SUCCESS".equals(op) && !"PENDING".equals(op)) {
+            graphics.drawString(font, contractStatusText(op), x + 8, bottom - 28, 0xFFFF8585);
+        }
+    }
+
+    private void drawContractInput(GuiGraphics graphics, int x, int y, int width, int height,
+                                   String placeholder, String value, boolean focused) {
+        graphics.fill(x, y, x + width, y + height, 0xFF050505);
+        drawBorder(graphics, x, y, x + width, y + height, focused ? SECTION_COLORS[3] : 0xFFFFFFFF);
+        String shown = value.isEmpty() ? placeholder : value;
+        graphics.drawString(font, trimContractText(shown, Math.max(8, (width - 16) / 6)),
+                x + 8, y + (height - 8) / 2, value.isEmpty() ? MUTED_COLOR : TEXT_COLOR);
+    }
+
+    private void drawContractButton(GuiGraphics graphics, int x, int y, int width, int height,
+                                    String label, boolean enabled, int mouseX, int mouseY, int accent) {
+        boolean hovered = mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
+        drawBorder(graphics, x, y, x + width, y + height, 0xFFFFFFFF);
+        graphics.drawCenteredString(font, label, x + width / 2, y + (height - 8) / 2,
+                enabled && hovered ? accent : (enabled ? TEXT_COLOR : MUTED_COLOR));
+    }
+
+    private String contractActionLabel(EconomyMessage.ContractEntry contract) {
+        return switch (contractFilter) {
+            case 0 -> "ACCEPT".equals(contract.status()) ? "" : "ВЗЯТЬ";
+            case 1 -> "OPEN".equals(contract.status()) ? "ОТМЕНИТЬ"
+                    : "SUBMITTED".equals(contract.status()) ? "ПРИНЯТЬ" : "";
+            case 2 -> "ACCEPTED".equals(contract.status()) ? "СДАТЬ РАБОТУ" : "";
+            default -> "";
+        };
+    }
+
+    private String contractStatusLabel(String status) {
+        return switch (status) {
+            case "ACCEPTED" -> "В РАБОТЕ";
+            case "SUBMITTED" -> "НА ПРОВЕРКЕ";
+            case "COMPLETED" -> "ЗАВЕРШЕНО";
+            case "CANCELLED" -> "ОТМЕНЕНО";
+            default -> status;
+        };
+    }
+
+    private String contractStatusText(String status) {
+        return switch (status) {
+            case "INSUFFICIENT_FUNDS" -> "Недостаточно Арконов.";
+            case "INVALID_AMOUNT" -> "Проверь сумму награды.";
+            case "SELF_ACCEPT" -> "Нельзя принять собственную заявку.";
+            case "INVALID_STATUS" -> "Статус заявки уже изменился.";
+            case "NOT_OWNER" -> "Подтвердить может только заказчик.";
+            case "NOT_WORKER" -> "Это не ваша работа.";
+            case "BALANCE_LIMIT" -> "Баланс получателя достиг лимита.";
+            case "NOT_FOUND" -> "Заявка не найдена.";
+            case "FAILED" -> "Не удалось выполнить операцию.";
+            default -> "Операция: " + status;
+        };
+    }
+
+    private String trimContractText(String value, int maxChars) {
+        if (value == null) return "";
+        return value.length() <= maxChars ? value : value.substring(0, Math.max(0, maxChars - 1)) + "…";
+    }
+
     private Component styledText(String text) {
         return Component.literal(text).withStyle(Style.EMPTY.withFont(UI_FONT));
     }
@@ -683,6 +824,7 @@ public final class EconomyScreen extends Screen {
                     if (activeSection == 8) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
+                    else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
                     else EconomyClientNetwork.requestBalance();
                     return true;
                 }
@@ -704,6 +846,7 @@ public final class EconomyScreen extends Screen {
                     if (activeSection == 2 && index != 2) bankAmountFocused = false;
                     activeSection = index;
                     if (activeSection == 8) EconomyClientNetwork.requestHistory(0);
+                    if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
                     if (activeSection == 2) {
                         bankAmount = "";
                         bankAmountFocused = false;
@@ -716,6 +859,7 @@ public final class EconomyScreen extends Screen {
                         transferConfirm = false;
                         transferAmountFocused = false;
                     }
+                    if (activeSection != 3) contractInputFocus = -1;
                     if (activeSection == 0) {
                         transferAmountFocused = false;
                         bankAmountFocused = false;
