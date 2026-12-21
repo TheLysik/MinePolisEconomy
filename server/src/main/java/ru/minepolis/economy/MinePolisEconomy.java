@@ -44,6 +44,10 @@ public final class MinePolisEconomy extends JavaPlugin {
         pluginMessageListener = new EconomyPluginMessageListener(this);
         getServer().getMessenger().registerIncomingPluginChannel(
                 this, EconomyProtocol.REQUEST_CHANNEL, pluginMessageListener);
+        // Paper announces outgoing plugin channels to connected clients through
+        // minecraft:register. The request channel must also be announced so
+        // NeoForge permits the client to send it on non-NeoForge connections.
+        getServer().getMessenger().registerOutgoingPluginChannel(this, EconomyProtocol.REQUEST_CHANNEL);
         getServer().getMessenger().registerOutgoingPluginChannel(this, EconomyProtocol.RESPONSE_CHANNEL);
         getServer().getPluginManager().registerEvents(pluginMessageListener, this);
 
