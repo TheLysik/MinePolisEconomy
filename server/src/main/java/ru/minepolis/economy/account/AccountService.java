@@ -57,11 +57,11 @@ public final class AccountService {
     }
 
     public CompletionStage<AccountOperationResult> deposit(UUID playerId, BigDecimal amount) {
-        return executeBalanceOperation(playerId, amount, true);
+        return executeBalanceOperation(playerId, amount, true, null, "Начисление средств");
     }
 
     public CompletionStage<AccountOperationResult> withdraw(UUID playerId, BigDecimal amount) {
-        return executeBalanceOperation(playerId, amount, false);
+        return executeBalanceOperation(playerId, amount, false, null, "Снятие средств");
     }
 
     /**
@@ -85,7 +85,7 @@ public final class AccountService {
                     TransferOperationResult.Status.INVALID_AMOUNT, null, null));
         }
 
-        return repository.transfer(senderId, recipientId, amount.setScale(decimalPlaces))
+        return repository.transfer(senderId, recipientId, amount.setScale(decimalPlaces), senderId, "Перевод игроку")
                 .thenApply(result -> {
                     if (result.successful()) {
                         notifyBalanceChanged(result.senderAccount());
@@ -95,11 +95,27 @@ public final class AccountService {
                 });
     }
 
+    public CompletionStage<AccountOperationResult> deposit(
+            UUID playerId, BigDecimal amount, UUID actorId, String reason) {
+        return executeBalanceOperation(playerId, amount, true, actorId, reason);
+    }
+
+    public CompletionStage<AccountOperationResult> withdraw(
+            UUID playerId, BigDecimal amount, UUID actorId, String reason) {
+        return executeBalanceOperation(playerId, amount, false, actorId, reason);
+    }
+
+    public CompletionStage<java.util.List<EconomyTransaction>> findRecentTransactions(
+            UUID playerId, int limit, int offset) {
+        Objects.requireNonNull(playerId, "playerId");
+        if (limit < 1 || limit > 100 || offset < 0) {
+            throw new IllegalArgumentException("Invalid transaction page.");
+        }
+        return repository.findRecentTransactions(playerId, limit, offset);
+    }
+
     private CompletionStage<AccountOperationResult> executeBalanceOperation(
-            UUID playerId,
-            BigDecimal amount,
-            boolean deposit
-    ) {
+            UUID playerId, BigDecimal amount, boolean deposit, UUID actorId, String reason) {
         Objects.requireNonNull(playerId, "playerId");
 
         if (!isValidAmount(amount)) {
@@ -110,8 +126,8 @@ public final class AccountService {
 
         BigDecimal normalizedAmount = amount.setScale(decimalPlaces);
         CompletionStage<AccountOperationResult> operation = deposit
-                ? repository.deposit(playerId, normalizedAmount)
-                : repository.withdraw(playerId, normalizedAmount);
+                ? repository.deposit(playerId, normalizedAmount, actorId, reason)
+                : repository.withdraw(playerId, normalizedAmount, actorId, reason);
 
         return operation.thenApply(result -> {
             if (result.successful()) {
