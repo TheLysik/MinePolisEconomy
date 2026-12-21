@@ -26,22 +26,23 @@ public final class AccountService {
             int decimalPlaces
     ) {
         this.repository = Objects.requireNonNull(repository, "repository");
-        this.startingBalance = Objects.requireNonNull(startingBalance, "startingBalance");
+        BigDecimal validatedStartingBalance =
+                Objects.requireNonNull(startingBalance, "startingBalance");
 
-        if (startingBalance.signum() < 0) {
+        if (validatedStartingBalance.signum() < 0) {
             throw new IllegalArgumentException("Starting balance cannot be negative.");
         }
         if (decimalPlaces < 0 || decimalPlaces > 4) {
             throw new IllegalArgumentException("decimalPlaces must be between 0 and 4.");
         }
-        if (hasExcessPrecision(startingBalance, decimalPlaces)) {
+        if (hasExcessPrecision(validatedStartingBalance, decimalPlaces)) {
             throw new IllegalArgumentException(
                     "Starting balance has more decimal places than the currency allows."
             );
         }
 
         this.decimalPlaces = decimalPlaces;
-        this.startingBalance = startingBalance.setScale(decimalPlaces);
+        this.startingBalance = validatedStartingBalance.setScale(decimalPlaces);
     }
 
     /**
