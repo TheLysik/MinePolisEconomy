@@ -31,7 +31,8 @@ public sealed interface EconomyMessage permits
         EconomyMessage.CosmeticPurchaseResponse,
         EconomyMessage.RequestEquipCosmetic,
         EconomyMessage.RequestUnequipCosmetic,
-        EconomyMessage.CosmeticEquipResponse {
+        EconomyMessage.CosmeticEquipResponse,
+        EconomyMessage.CosmeticPlayerState {
 
     record RequestBalance() implements EconomyMessage { }
 
@@ -232,6 +233,15 @@ public sealed interface EconomyMessage permits
         public CosmeticEquipResponse {
             requireText(status, 32, "status");
             if (accessoryId != null && accessoryId.length() > 48)
+                throw new IllegalArgumentException("Invalid accessory id.");
+        }
+    }
+
+    /** Server-authoritative equipped cosmetic for one online player; null means unequipped. */
+    record CosmeticPlayerState(UUID playerId, String accessoryId) implements EconomyMessage {
+        public CosmeticPlayerState {
+            Objects.requireNonNull(playerId, "playerId");
+            if (accessoryId != null && !accessoryId.matches("[a-z0-9_]{2,48}"))
                 throw new IllegalArgumentException("Invalid accessory id.");
         }
     }
