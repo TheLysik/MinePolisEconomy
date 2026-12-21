@@ -5,22 +5,18 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
+import ru.minepolis.common.EconomyProtocol;
 import ru.minepolis.economy.account.AccountService;
 import ru.minepolis.economy.account.MySqlAccountRepository;
 import ru.minepolis.economy.listener.PlayerJoinListener;
 import ru.minepolis.economy.network.EconomyPluginMessageListener;
-import ru.minepolis.common.EconomyProtocol;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Main entry point for the Paper server module.
- *
- * The Paper plugin is the authoritative owner of economy state and operations.
- */
+/** Main entry point for the Paper server module. */
 public final class MinePolisEconomy extends JavaPlugin {
 
     private EconomySettings economySettings;
@@ -45,12 +41,10 @@ public final class MinePolisEconomy extends JavaPlugin {
             return;
         }
 
-        // Register the channel before the asynchronous database startup so
-        // clients joining early can still receive a clear "not ready" response.
         pluginMessageListener = new EconomyPluginMessageListener(this);
         getServer().getMessenger().registerIncomingPluginChannel(
-                this, EconomyProtocol.CHANNEL, pluginMessageListener);
-        getServer().getMessenger().registerOutgoingPluginChannel(this, EconomyProtocol.CHANNEL);
+                this, EconomyProtocol.REQUEST_CHANNEL, pluginMessageListener);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, EconomyProtocol.RESPONSE_CHANNEL);
         getServer().getPluginManager().registerEvents(pluginMessageListener, this);
 
         databaseExecutor = Executors.newFixedThreadPool(
@@ -103,8 +97,6 @@ public final class MinePolisEconomy extends JavaPlugin {
                 return;
             }
 
-            // Publish the repository before scheduling the main-thread setup.
-            // If shutdown races with this callback, onDisable() can still close it.
             accountRepository = repository;
 
             if (shuttingDown) {
@@ -124,10 +116,6 @@ public final class MinePolisEconomy extends JavaPlugin {
         });
     }
 
-    /**
-     * Must run on the server thread because it registers Bukkit listeners
-     * and accesses the online player collection.
-     */
     private void initializeEconomy(MySqlAccountRepository repository) {
         if (shuttingDown || !isEnabled() || accountRepository != repository) {
             repository.close();
@@ -144,8 +132,6 @@ public final class MinePolisEconomy extends JavaPlugin {
         PlayerJoinListener joinListener = new PlayerJoinListener(this);
         getServer().getPluginManager().registerEvents(joinListener, this);
 
-        // A player may have joined while the asynchronous database startup
-        // was running, before the listener could be registered.
         getLogger().info("Paper <-> NeoForge economy messaging is enabled.");
         getServer().getOnlinePlayers().forEach(
                 player -> joinListener.loadAccount(player.getUniqueId())
@@ -160,9 +146,6 @@ public final class MinePolisEconomy extends JavaPlugin {
                 + economySettings.startingBalance().toPlainString());
     }
 
-    /**
-     * Returns the validated economy settings loaded during plugin startup.
-     */
     public EconomySettings getEconomySettings() {
         if (economySettings == null) {
             throw new IllegalStateException("Economy settings are not initialized.");
@@ -170,9 +153,6 @@ public final class MinePolisEconomy extends JavaPlugin {
         return economySettings;
     }
 
-    /**
-     * Returns the account service after the MySQL schema has been initialized.
-     */
     public AccountService getAccountService() {
         AccountService service = accountService;
         if (service == null) {
@@ -198,8 +178,6 @@ public final class MinePolisEconomy extends JavaPlugin {
 
         CompletableFuture<MySqlAccountRepository> startup = databaseStartup;
         if (startup != null && !startup.isDone()) {
-            // Keep the executor alive until schema initialization has finished.
-            // Otherwise initializeSchema() could be rejected during server shutdown.
             startup.whenComplete((readyRepository, error) -> shutdownDatabaseExecutor());
         } else {
             shutdownDatabaseExecutor();

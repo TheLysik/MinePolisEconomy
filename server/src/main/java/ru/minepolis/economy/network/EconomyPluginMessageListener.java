@@ -9,6 +9,7 @@ import ru.minepolis.common.EconomyMessage;
 import ru.minepolis.common.EconomyProtocol;
 import ru.minepolis.economy.EconomySettings;
 import ru.minepolis.economy.MinePolisEconomy;
+import ru.minepolis.economy.account.AccountService;
 import ru.minepolis.economy.account.EconomyAccount;
 
 import java.util.UUID;
@@ -16,10 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
-/**
- * Handles read-only requests from the MinePolis NeoForge client.
- * The player UUID always comes from the authenticated Paper connection.
- */
+/** Handles balance requests from the NeoForge client using Paper plugin messaging. */
 public final class EconomyPluginMessageListener implements PluginMessageListener, Listener {
 
     private static final long REQUEST_COOLDOWN_NANOS = 750_000_000L;
@@ -33,7 +31,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
 
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] message) {
-        if (!EconomyProtocol.CHANNEL.equals(channel)
+        if (!EconomyProtocol.REQUEST_CHANNEL.equals(channel)
                 || message == null
                 || message.length > EconomyProtocol.MAX_MESSAGE_SIZE) {
             return;
@@ -67,7 +65,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
             return;
         }
 
-        final ru.minepolis.economy.account.AccountService accountService;
+        final AccountService accountService;
         try {
             accountService = plugin.getAccountService();
         } catch (IllegalStateException exception) {
@@ -75,18 +73,17 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
             return;
         }
 
-        accountService.getOrCreateAccount(playerId)
-                .whenComplete((account, error) -> {
-                    if (error != null || account == null) {
-                        if (error != null) {
-                            plugin.getLogger().log(Level.WARNING,
-                                    "Could not load account for " + playerId, error);
-                        }
-                        sendError(player, "account_unavailable");
-                        return;
-                    }
-                    sendBalance(player, account);
-                });
+        accountService.getOrCreateAccount(playerId).whenComplete((account, error) -> {
+            if (error != null || account == null) {
+                if (error != null) {
+                    plugin.getLogger().log(Level.WARNING,
+                            "Could not load account for " + playerId, error);
+                }
+                sendError(player, "account_unavailable");
+                return;
+            }
+            sendBalance(player, account);
+        });
     }
 
     private void sendBalance(Player player, EconomyAccount account) {
@@ -110,13 +107,9 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 if (!plugin.isEnabled() || !player.isOnline()) {
                     return;
                 }
-                if (!player.getListeningPluginChannels().contains(EconomyProtocol.CHANNEL)) {
-                    return;
-                }
-                player.sendPluginMessage(plugin, EconomyProtocol.CHANNEL, response);
+                player.sendPluginMessage(plugin, EconomyProtocol.RESPONSE_CHANNEL, response);
             });
         } catch (RuntimeException exception) {
-            // The server may be shutting down while the asynchronous database query completes.
             if (plugin.isEnabled()) {
                 plugin.getLogger().log(Level.FINE,
                         "Could not schedule economy response for " + player.getUniqueId(), exception);

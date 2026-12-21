@@ -5,24 +5,20 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import org.lwjgl.glfw.GLFW;
 import ru.minepolis.client.gui.EconomyScreen;
 import ru.minepolis.client.network.EconomyClientNetwork;
 import ru.minepolis.client.network.EconomyClientState;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import net.neoforged.neoforge.network.registration.PayloadRegistrar;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import ru.minepolis.client.network.EconomyPayload;
+import ru.minepolis.client.network.EconomyRequestPayload;
+import ru.minepolis.client.network.EconomyResponsePayload;
 
-/**
- * NeoForge client entry point.
- *
- * Owns client-only input and presentation. All authoritative economy data
- * will be supplied by the Paper server through the shared network protocol.
- */
+/** NeoForge client entry point. */
 @Mod(MinePolisClient.MOD_ID)
 public final class MinePolisClient {
 
@@ -44,12 +40,16 @@ public final class MinePolisClient {
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1").optional();
-        registrar.playToServer(EconomyPayload.TYPE, EconomyPayload.STREAM_CODEC,
+
+        registrar.playToServer(EconomyRequestPayload.TYPE, EconomyRequestPayload.STREAM_CODEC,
                 (payload, context) -> {
-                    // Paper handles this vanilla plugin message through Bukkit's Messenger API.
+                    // Requests are handled by Paper's Bukkit Messenger, not by a NeoForge server.
                 });
-        registrar.playToClient(EconomyPayload.TYPE, EconomyPayload.STREAM_CODEC,
-                (payload, context) -> EconomyClientNetwork.handleServerPayload(payload));
+
+        registrar.playToClient(EconomyResponsePayload.TYPE, EconomyResponsePayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(
+                        () -> EconomyClientNetwork.handleServerPayload(payload)
+                ));
     }
 
     private void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {

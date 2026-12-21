@@ -18,11 +18,11 @@ public final class EconomyClientNetwork {
 
         EconomyClientState.setLoading();
         PacketDistributor.sendToServer(
-                new EconomyPayload(EconomyProtocol.encode(new EconomyMessage.RequestBalance()))
+                new EconomyRequestPayload(EconomyProtocol.encode(new EconomyMessage.RequestBalance()))
         );
     }
 
-    public static void handleServerPayload(EconomyPayload payload) {
+    public static void handleServerPayload(EconomyResponsePayload payload) {
         final EconomyMessage message;
         try {
             message = EconomyProtocol.decode(payload.data());

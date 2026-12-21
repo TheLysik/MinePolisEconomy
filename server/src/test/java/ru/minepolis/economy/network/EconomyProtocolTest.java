@@ -11,20 +11,22 @@ import static org.junit.jupiter.api.Assertions.*;
 class EconomyProtocolTest {
 
     @Test
+    void requestAndResponseUseDistinctMinecraftChannels() {
+        assertNotEquals(EconomyProtocol.REQUEST_CHANNEL, EconomyProtocol.RESPONSE_CHANNEL);
+        assertEquals("minepolis:economy_request", EconomyProtocol.REQUEST_CHANNEL);
+        assertEquals("minepolis:economy_response", EconomyProtocol.RESPONSE_CHANNEL);
+    }
+
+    @Test
     void requestBalanceRoundTrips() {
         byte[] encoded = EconomyProtocol.encode(new EconomyMessage.RequestBalance());
-
         assertInstanceOf(EconomyMessage.RequestBalance.class, EconomyProtocol.decode(encoded));
     }
 
     @Test
     void balanceResponseRoundTripsWithoutFloatingPointLoss() {
         EconomyMessage.BalanceResponse expected = new EconomyMessage.BalanceResponse(
-                new BigDecimal("123456789.1200"),
-                "Арконы",
-                "✦",
-                4
-        );
+                new BigDecimal("123456789.1200"), "Арконы", "✦", 4);
 
         EconomyMessage decoded = EconomyProtocol.decode(EconomyProtocol.encode(expected));
 
@@ -38,28 +40,23 @@ class EconomyProtocolTest {
 
     @Test
     void errorResponseRoundTrips() {
-        EconomyMessage.ErrorResponse expected =
-                new EconomyMessage.ErrorResponse("account_unavailable");
-
+        EconomyMessage.ErrorResponse expected = new EconomyMessage.ErrorResponse("account_unavailable");
         assertEquals(expected, EconomyProtocol.decode(EconomyProtocol.encode(expected)));
     }
 
     @Test
     void rejectsUnsupportedProtocolVersion() {
-        assertThrows(IllegalArgumentException.class,
-                () -> EconomyProtocol.decode(new byte[]{99, 1}));
+        assertThrows(IllegalArgumentException.class, () -> EconomyProtocol.decode(new byte[]{99, 1}));
     }
 
     @Test
     void rejectsUnknownMessageType() {
-        assertThrows(IllegalArgumentException.class,
-                () -> EconomyProtocol.decode(new byte[]{1, 99}));
+        assertThrows(IllegalArgumentException.class, () -> EconomyProtocol.decode(new byte[]{1, 99}));
     }
 
     @Test
     void rejectsTrailingBytes() {
-        assertThrows(IllegalArgumentException.class,
-                () -> EconomyProtocol.decode(new byte[]{1, 1, 0}));
+        assertThrows(IllegalArgumentException.class, () -> EconomyProtocol.decode(new byte[]{1, 1, 0}));
     }
 
     @Test

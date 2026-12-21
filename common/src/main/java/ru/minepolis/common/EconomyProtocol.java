@@ -9,13 +9,14 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Small bounded binary protocol shared by the Paper plugin and NeoForge mod.
- *
- * Packet layout: protocol version, message type, then the message body.
+ * Small bounded binary protocol shared by the Paper plugin and NeoForge client.
+ * Minecraft transport identifiers are separate for each direction; the binary
+ * message body remains versioned independently.
  */
 public final class EconomyProtocol {
 
-    public static final String CHANNEL = "minepolis:economy";
+    public static final String REQUEST_CHANNEL = "minepolis:economy_request";
+    public static final String RESPONSE_CHANNEL = "minepolis:economy_response";
     public static final int MAX_MESSAGE_SIZE = 512;
     private static final int PROTOCOL_VERSION = 1;
 
