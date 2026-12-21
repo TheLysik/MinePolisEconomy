@@ -27,6 +27,11 @@ public final class EconomyClientState {
     private static BankOperationStatus bankOperationStatus = BankOperationStatus.IDLE;
     private static String bankOperationCode;
     private static String bankOperationAmount;
+    private static ContractsStatus contractsStatus = ContractsStatus.IDLE;
+    private static List<EconomyMessage.ContractEntry> contracts = List.of();
+    private static int contractFilter;
+    private static String contractOperationCode;
+
 
     private EconomyClientState() { }
     public static void setLoading() { status = Status.LOADING; balance = null; errorCode = null; }
@@ -100,7 +105,24 @@ public final class EconomyClientState {
         onlinePlayers = List.of(); playersStatus = PlayersStatus.IDLE; resetTransfer();
         bankStatus = BankStatus.IDLE; bankBalance = null;
         bankOperationStatus = BankOperationStatus.IDLE; bankOperationCode = null; bankOperationAmount = null;
+        contracts = List.of(); contractsStatus = ContractsStatus.IDLE; contractFilter = 0; contractOperationCode = null;
     }
+
+    public static void setContractsLoading(int filter) {
+        contractFilter = filter; contractsStatus = ContractsStatus.LOADING; contractOperationCode = null;
+    }
+    public static void setContracts(List<EconomyMessage.ContractEntry> value, int filter) {
+        contracts = List.copyOf(value); contractFilter = filter; contractsStatus = ContractsStatus.READY;
+    }
+    public static void setContractsError(String code) {
+        contractOperationCode = code; contractsStatus = ContractsStatus.ERROR;
+    }
+    public static void setContractOperation(String code) { contractOperationCode = code; }
+    public static ContractsStatus contractsStatus() { return contractsStatus; }
+    public static List<EconomyMessage.ContractEntry> contracts() { return contracts; }
+    public static int contractFilter() { return contractFilter; }
+    public static String contractOperationCode() { return contractOperationCode; }
+
     public static Status status() { return status; }
     public static BigDecimal balance() { return balance; }
     public static String currencyName() { return currencyName; }
@@ -122,6 +144,7 @@ public final class EconomyClientState {
     public static BankOperationStatus bankOperationStatus() { return bankOperationStatus; }
     public static String bankOperationCode() { return bankOperationCode; }
     public static String bankOperationAmount() { return bankOperationAmount; }
+    public enum ContractsStatus { IDLE, LOADING, READY, ERROR }
     public enum BankStatus { IDLE, LOADING, READY, ERROR }
     public enum BankOperationStatus { IDLE, PENDING, SUCCESS, ERROR }
     public enum Status { IDLE, LOADING, READY, ERROR }
