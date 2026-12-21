@@ -245,51 +245,101 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
     }
 
     private CompletionStage<AccountOperationResult> updateBalance(
-            UUID playerId, BigDecimal amount, boolean deposit) {
+            UUID playerId, BigDecimal amount, boolean deposit, UUID actorId, String reason) {
         Objects.requireNonNull(playerId, "playerId");
         requirePositive(amount, "amount");
-
         return CompletableFuture.supplyAsync(() -> {
-            String updateSql = deposit
-                    ? "UPDATE " + TABLE_NAME + " SET balance = balance + ? WHERE player_uuid = ?"
-                    : "UPDATE " + TABLE_NAME
-                        + " SET balance = balance - ? WHERE player_uuid = ? AND balance >= ?";
-            String selectSql = "SELECT player_uuid, balance, created_at, updated_at FROM "
-                    + TABLE_NAME + " WHERE player_uuid = ?";
-
             try (Connection connection = dataSource.getConnection()) {
-                int updatedRows;
-                try (PreparedStatement update = connection.prepareStatement(updateSql)) {
-                    update.setBigDecimal(1, amount);
-                    update.setString(2, playerId.toString());
-                    if (!deposit) {
-                        update.setBigDecimal(3, amount);
+                connection.setAutoCommit(false);
+                try {
+                    EconomyAccount before = lockAccount(connection, playerId);
+                    if (before == null) {
+                        connection.rollback();
+                        return new AccountOperationResult(AccountOperationResult.Status.ACCOUNT_NOT_FOUND, null);
                     }
-                    updatedRows = update.executeUpdate();
-                }
-                try (PreparedStatement select = connection.prepareStatement(selectSql)) {
-                    select.setString(1, playerId.toString());
-                    try (ResultSet resultSet = select.executeQuery()) {
-                        if (!resultSet.next()) {
-                            return new AccountOperationResult(
-                                    AccountOperationResult.Status.ACCOUNT_NOT_FOUND, null);
-                        }
-                        EconomyAccount account = mapAccount(resultSet);
-                        if (updatedRows == 0 && !deposit) {
-                            return new AccountOperationResult(
-                                    AccountOperationResult.Status.INSUFFICIENT_FUNDS, account);
-                        }
-                        return new AccountOperationResult(AccountOperationResult.Status.SUCCESS, account);
+                    if (!deposit && before.balance().compareTo(amount) < 0) {
+                        connection.rollback();
+                        return new AccountOperationResult(AccountOperationResult.Status.INSUFFICIENT_FUNDS, before);
                     }
+                    String sql = "UPDATE " + TABLE_NAME + " SET balance = "
+                            + (deposit ? "balance + ?" : "balance - ?") + " WHERE player_uuid = ?";
+                    try (PreparedStatement update = connection.prepareStatement(sql)) {
+                        update.setBigDecimal(1, amount);
+                        update.setString(2, playerId.toString());
+                        if (update.executeUpdate() != 1) throw new SQLException("Unexpected balance update count.");
+                    }
+                    EconomyAccount after = selectAccount(connection, playerId);
+                    insertTransaction(connection, UUID.randomUUID(), playerId, null, actorId,
+                            deposit ? "ADMIN_DEPOSIT" : "ADMIN_WITHDRAW", amount,
+                            before.balance(), after.balance(), reason);
+                    connection.commit();
+                    return new AccountOperationResult(AccountOperationResult.Status.SUCCESS, after);
+                } catch (SQLException | RuntimeException exception) {
+                    try { connection.rollback(); } catch (SQLException rollbackException) { exception.addSuppressed(rollbackException); }
+                    throw exception;
                 }
             } catch (SQLException exception) {
-                throw new AccountPersistenceException(
-                        "Could not " + (deposit ? "deposit to" : "withdraw from")
-                                + " account " + playerId + ".", exception);
+                throw new AccountPersistenceException("Could not change balance for " + playerId + ".", exception);
             }
         }, databaseExecutor);
     }
 
+    @Override
+    public CompletionStage<java.util.List<EconomyTransaction>> findRecentTransactions(UUID playerId, int limit, int offset) {
+        Objects.requireNonNull(playerId, "playerId");
+        if (limit < 1 || limit > 100 || offset < 0) throw new IllegalArgumentException("Invalid transaction page.");
+        return CompletableFuture.supplyAsync(() -> {
+            String sql = "SELECT id, operation_id, player_uuid, counterparty_uuid, actor_uuid, type, "
+                    + "amount, balance_before, balance_after, reason, created_at FROM minepolis_transactions "
+                    + "WHERE player_uuid = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?";
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, playerId.toString());
+                statement.setInt(2, limit);
+                statement.setInt(3, offset);
+                try (ResultSet rs = statement.executeQuery()) {
+                    java.util.List<EconomyTransaction> entries = new java.util.ArrayList<>();
+                    while (rs.next()) {
+                        String counterparty = rs.getString("counterparty_uuid");
+                        String actor = rs.getString("actor_uuid");
+                        entries.add(new EconomyTransaction(
+                                UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("operation_id")),
+                                UUID.fromString(rs.getString("player_uuid")),
+                                counterparty == null ? null : UUID.fromString(counterparty),
+                                actor == null ? null : UUID.fromString(actor), rs.getString("type"),
+                                rs.getBigDecimal("amount"), rs.getBigDecimal("balance_before"),
+                                rs.getBigDecimal("balance_after"), rs.getString("reason"),
+                                rs.getTimestamp("created_at").toInstant()));
+                    }
+                    return java.util.List.copyOf(entries);
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException("Could not load transaction history for " + playerId + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    private void insertTransaction(Connection connection, UUID operationId, UUID playerId,
+            UUID counterpartyId, UUID actorId, String type, BigDecimal amount,
+            BigDecimal before, BigDecimal after, String reason) throws SQLException {
+        String sql = "INSERT INTO minepolis_transactions (id, operation_id, player_uuid, counterparty_uuid, "
+                + "actor_uuid, type, amount, balance_before, balance_after, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String safeReason = reason == null || reason.isBlank() ? "Без указания причины" : reason.trim();
+        if (safeReason.length() > 255) safeReason = safeReason.substring(0, 255);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, UUID.randomUUID().toString());
+            statement.setString(2, operationId.toString());
+            statement.setString(3, playerId.toString());
+            statement.setString(4, counterpartyId == null ? null : counterpartyId.toString());
+            statement.setString(5, actorId == null ? null : actorId.toString());
+            statement.setString(6, type);
+            statement.setBigDecimal(7, amount);
+            statement.setBigDecimal(8, before);
+            statement.setBigDecimal(9, after);
+            statement.setString(10, safeReason);
+            statement.executeUpdate();
+        }
+    }
     private EconomyAccount lockAccount(Connection connection, UUID playerId) throws SQLException {
         String sql = "SELECT player_uuid, balance, created_at, updated_at FROM "
                 + TABLE_NAME + " WHERE player_uuid = ? FOR UPDATE";
