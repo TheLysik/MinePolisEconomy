@@ -50,7 +50,7 @@ public final class EconomyClientNetwork {
         } else if (message instanceof EconomyMessage.HistoryResponse response) {
             EconomyClientState.setHistory(response.entries(), response.page(), response.hasNext());
         } else if (message instanceof EconomyMessage.ErrorResponse response) {
-            if ("history_unavailable".equals(response.code()) || "invalid_history_page".equals(response.code()))
+            if (EconomyClientState.historyStatus() == EconomyClientState.HistoryStatus.LOADING)
                 EconomyClientState.setHistoryError(response.code());
             else EconomyClientState.setError(response.code());
         }
