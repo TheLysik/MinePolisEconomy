@@ -20,6 +20,7 @@ import java.util.concurrent.Executor;
 public final class MySqlAccountRepository implements AccountRepository, AutoCloseable {
 
     private static final String TABLE_NAME = "minepolis_accounts";
+    private static final String BANK_TABLE_NAME = "minepolis_bank_accounts";
 
     private final DataSource dataSource;
     private final Executor databaseExecutor;
@@ -79,6 +80,17 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
                  Statement statement = connection.createStatement()) {
                 statement.execute(sql);
                 statement.execute(transactionsSql);
+                statement.execute("""
+                        CREATE TABLE IF NOT EXISTS minepolis_bank_accounts (
+                            player_uuid CHAR(36) NOT NULL,
+                            balance DECIMAL(19, 4) NOT NULL DEFAULT 0.0000,
+                            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                ON UPDATE CURRENT_TIMESTAMP,
+                            PRIMARY KEY (player_uuid),
+                            CONSTRAINT chk_minepolis_bank_balance_non_negative CHECK (balance >= 0)
+                        ) ENGINE=InnoDB
+                        """);
                 ensureTransactionReasonUtf8(connection, statement);
             } catch (SQLException exception) {
                 throw new AccountPersistenceException("Could not initialize the accounts table.", exception);
@@ -312,6 +324,125 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
                 throw new AccountPersistenceException("Could not change balance for " + playerId + ".", exception);
             }
         }, databaseExecutor);
+    }
+
+
+    @Override
+    public CompletionStage<BigDecimal> getBankBalance(UUID playerId) {
+        Objects.requireNonNull(playerId, "playerId");
+        return CompletableFuture.supplyAsync(() -> {
+            String ensureSql = "INSERT INTO " + BANK_TABLE_NAME
+                    + " (player_uuid, balance) VALUES (?, 0.0000) "
+                    + "ON DUPLICATE KEY UPDATE player_uuid = VALUES(player_uuid)";
+            String selectSql = "SELECT balance FROM " + BANK_TABLE_NAME + " WHERE player_uuid = ?";
+            try (Connection connection = dataSource.getConnection()) {
+                try (PreparedStatement ensure = connection.prepareStatement(ensureSql)) {
+                    ensure.setString(1, playerId.toString());
+                    ensure.executeUpdate();
+                }
+                try (PreparedStatement select = connection.prepareStatement(selectSql)) {
+                    select.setString(1, playerId.toString());
+                    try (ResultSet resultSet = select.executeQuery()) {
+                        if (!resultSet.next()) throw new SQLException("Bank account was not available after insert.");
+                        return resultSet.getBigDecimal("balance");
+                    }
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException("Could not load bank account " + playerId + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    @Override
+    public CompletionStage<BankOperationResult> moveFundsToBank(
+            UUID playerId, BigDecimal amount, boolean deposit, UUID actorId, String reason) {
+        Objects.requireNonNull(playerId, "playerId");
+        requirePositive(amount, "amount");
+        return CompletableFuture.supplyAsync(() -> {
+            try (Connection connection = dataSource.getConnection()) {
+                connection.setAutoCommit(false);
+                try {
+                    EconomyAccount walletBefore = lockAccount(connection, playerId);
+                    if (walletBefore == null) {
+                        connection.rollback();
+                        return new BankOperationResult(BankOperationResult.Status.ACCOUNT_NOT_FOUND, null, null);
+                    }
+
+                    String ensureBankSql = "INSERT INTO " + BANK_TABLE_NAME
+                            + " (player_uuid, balance) VALUES (?, 0.0000) "
+                            + "ON DUPLICATE KEY UPDATE player_uuid = VALUES(player_uuid)";
+                    try (PreparedStatement ensure = connection.prepareStatement(ensureBankSql)) {
+                        ensure.setString(1, playerId.toString());
+                        ensure.executeUpdate();
+                    }
+
+                    BigDecimal bankBefore = lockBankBalance(connection, playerId);
+                    BigDecimal available = deposit ? walletBefore.balance() : bankBefore;
+                    if (available.compareTo(amount) < 0) {
+                        connection.rollback();
+                        return new BankOperationResult(
+                                BankOperationResult.Status.INSUFFICIENT_FUNDS, walletBefore, bankBefore);
+                    }
+
+                    String walletSql = "UPDATE " + TABLE_NAME + " SET balance = "
+                            + (deposit ? "balance - ?" : "balance + ?") + " WHERE player_uuid = ?";
+                    String bankSql = "UPDATE " + BANK_TABLE_NAME + " SET balance = "
+                            + (deposit ? "balance + ?" : "balance - ?") + " WHERE player_uuid = ?";
+                    try (PreparedStatement walletUpdate = connection.prepareStatement(walletSql);
+                         PreparedStatement bankUpdate = connection.prepareStatement(bankSql)) {
+                        walletUpdate.setBigDecimal(1, amount);
+                        walletUpdate.setString(2, playerId.toString());
+                        if (walletUpdate.executeUpdate() != 1) {
+                            throw new SQLException("Unexpected wallet update count during bank operation.");
+                        }
+                        bankUpdate.setBigDecimal(1, amount);
+                        bankUpdate.setString(2, playerId.toString());
+                        if (bankUpdate.executeUpdate() != 1) {
+                            throw new SQLException("Unexpected bank update count during bank operation.");
+                        }
+                    }
+
+                    EconomyAccount walletAfter = selectAccount(connection, playerId);
+                    BigDecimal bankAfter = selectBankBalance(connection, playerId);
+                    insertTransaction(connection, UUID.randomUUID(), playerId, null, actorId,
+                            deposit ? "BANK_DEPOSIT" : "BANK_WITHDRAW", amount,
+                            walletBefore.balance(), walletAfter.balance(), reason);
+                    connection.commit();
+                    return new BankOperationResult(BankOperationResult.Status.SUCCESS, walletAfter, bankAfter);
+                } catch (SQLException | RuntimeException exception) {
+                    try {
+                        connection.rollback();
+                    } catch (SQLException rollbackException) {
+                        exception.addSuppressed(rollbackException);
+                    }
+                    throw exception;
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException("Could not complete bank operation for " + playerId + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    private BigDecimal lockBankBalance(Connection connection, UUID playerId) throws SQLException {
+        String sql = "SELECT balance FROM " + BANK_TABLE_NAME + " WHERE player_uuid = ? FOR UPDATE";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, playerId.toString());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) throw new SQLException("Bank account disappeared during operation.");
+                return resultSet.getBigDecimal("balance");
+            }
+        }
+    }
+
+    private BigDecimal selectBankBalance(Connection connection, UUID playerId) throws SQLException {
+        String sql = "SELECT balance FROM " + BANK_TABLE_NAME + " WHERE player_uuid = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, playerId.toString());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) throw new SQLException("Bank account disappeared after update.");
+                return resultSet.getBigDecimal("balance");
+            }
+        }
     }
 
     @Override

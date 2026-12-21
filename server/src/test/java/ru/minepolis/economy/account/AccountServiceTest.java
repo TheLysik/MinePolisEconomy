@@ -214,8 +214,58 @@ class AccountServiceTest {
         assertEquals(new BigDecimal("2.00"), repository.accounts.get(recipientId).balance());
     }
 
+
+    @Test
+    void movesFundsBetweenWalletAndBankAtomically() {
+        InMemoryAccountRepository repository = new InMemoryAccountRepository();
+        UUID playerId = UUID.randomUUID();
+        repository.seed(playerId, new BigDecimal("100.00"));
+        AccountService service = new AccountService(repository, BigDecimal.ZERO, 2);
+
+        BankOperationResult deposit = service.depositToBank(playerId, new BigDecimal("40.00"))
+                .toCompletableFuture().join();
+        assertTrue(deposit.successful());
+        assertEquals(new BigDecimal("60.00"), deposit.walletAccount().balance());
+        assertEquals(new BigDecimal("40.00"), deposit.bankBalance());
+
+        BankOperationResult withdraw = service.withdrawFromBank(playerId, new BigDecimal("15.00"))
+                .toCompletableFuture().join();
+        assertTrue(withdraw.successful());
+        assertEquals(new BigDecimal("75.00"), withdraw.walletAccount().balance());
+        assertEquals(new BigDecimal("25.00"), withdraw.bankBalance());
+    }
+
+    @Test
+    void rejectsBankOperationsWhenSelectedAccountHasInsufficientFunds() {
+        InMemoryAccountRepository repository = new InMemoryAccountRepository();
+        UUID playerId = UUID.randomUUID();
+        repository.seed(playerId, new BigDecimal("10.00"));
+        AccountService service = new AccountService(repository, BigDecimal.ZERO, 2);
+
+        BankOperationResult result = service.depositToBank(playerId, new BigDecimal("10.01"))
+                .toCompletableFuture().join();
+
+        assertEquals(BankOperationResult.Status.INSUFFICIENT_FUNDS, result.status());
+        assertEquals(new BigDecimal("10.00"), repository.accounts.get(playerId).balance());
+        assertEquals(new BigDecimal("0.00"), repository.bankBalances.get(playerId));
+    }
+
+    @Test
+    void rejectsInvalidBankAmountsWithoutCallingRepository() {
+        InMemoryAccountRepository repository = new InMemoryAccountRepository();
+        AccountService service = new AccountService(repository, BigDecimal.ZERO, 2);
+        UUID playerId = UUID.randomUUID();
+
+        assertEquals(BankOperationResult.Status.INVALID_AMOUNT,
+                service.depositToBank(playerId, BigDecimal.ZERO).toCompletableFuture().join().status());
+        assertEquals(BankOperationResult.Status.INVALID_AMOUNT,
+                service.withdrawFromBank(playerId, new BigDecimal("1.001")).toCompletableFuture().join().status());
+        assertTrue(repository.bankBalances.isEmpty());
+    }
+
     private static final class InMemoryAccountRepository implements AccountRepository {
         private final Map<UUID, EconomyAccount> accounts = new HashMap<>();
+        private final Map<UUID, BigDecimal> bankBalances = new HashMap<>();
         private int depositCalls;
         private int withdrawCalls;
         private int transferCalls;
@@ -274,6 +324,36 @@ class AccountServiceTest {
             return CompletableFuture.completedFuture(new AccountOperationResult(
                     AccountOperationResult.Status.SUCCESS, updated));
         }
+
+        @Override
+        public CompletionStage<BigDecimal> getBankBalance(UUID playerId) {
+            return CompletableFuture.completedFuture(
+                    bankBalances.computeIfAbsent(playerId, ignored -> new BigDecimal("0.00")));
+        }
+
+        @Override
+        public CompletionStage<BankOperationResult> moveFundsToBank(
+                UUID playerId, BigDecimal amount, boolean deposit, UUID actorId, String reason) {
+            EconomyAccount wallet = accounts.get(playerId);
+            if (wallet == null) {
+                return CompletableFuture.completedFuture(new BankOperationResult(
+                        BankOperationResult.Status.ACCOUNT_NOT_FOUND, null, null));
+            }
+            BigDecimal bank = bankBalances.computeIfAbsent(playerId, ignored -> new BigDecimal("0.00"));
+            BigDecimal available = deposit ? wallet.balance() : bank;
+            if (available.compareTo(amount) < 0) {
+                return CompletableFuture.completedFuture(new BankOperationResult(
+                        BankOperationResult.Status.INSUFFICIENT_FUNDS, wallet, bank));
+            }
+            EconomyAccount updatedWallet = wallet.withBalance(
+                    deposit ? wallet.balance().subtract(amount) : wallet.balance().add(amount), UPDATED_AT);
+            BigDecimal updatedBank = deposit ? bank.add(amount) : bank.subtract(amount);
+            accounts.put(playerId, updatedWallet);
+            bankBalances.put(playerId, updatedBank);
+            return CompletableFuture.completedFuture(new BankOperationResult(
+                    BankOperationResult.Status.SUCCESS, updatedWallet, updatedBank));
+        }
+
         @Override
         public CompletionStage<TransferOperationResult> transfer(
                 UUID senderId, UUID recipientId, BigDecimal amount) {

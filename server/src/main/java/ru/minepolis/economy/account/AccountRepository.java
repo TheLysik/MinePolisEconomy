@@ -22,6 +22,19 @@ public interface AccountRepository {
 
     CompletionStage<AccountOperationResult> withdraw(UUID playerId, BigDecimal amount);
 
+    /** Returns the player's separate bank balance, creating an empty account if needed. */
+    default CompletionStage<BigDecimal> getBankBalance(UUID playerId) {
+        return java.util.concurrent.CompletableFuture.failedFuture(
+                new UnsupportedOperationException("Bank accounts are not supported by this repository."));
+    }
+
+    /** Atomically moves funds between the wallet and the player's bank account. */
+    default CompletionStage<BankOperationResult> moveFundsToBank(
+            UUID playerId, BigDecimal amount, boolean deposit, UUID actorId, String reason) {
+        return java.util.concurrent.CompletableFuture.failedFuture(
+                new UnsupportedOperationException("Bank operations are not supported by this repository."));
+    }
+
     default CompletionStage<AccountOperationResult> deposit(
             UUID playerId, BigDecimal amount, UUID actorId, String reason) {
         return deposit(playerId, amount);

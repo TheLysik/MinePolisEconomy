@@ -56,6 +56,37 @@ public final class AccountService {
         return repository.findByPlayerId(Objects.requireNonNull(playerId, "playerId"));
     }
 
+
+    public CompletionStage<BigDecimal> getBankBalance(UUID playerId) {
+        Objects.requireNonNull(playerId, "playerId");
+        return repository.createIfAbsent(playerId, startingBalance)
+                .thenCompose(ignored -> repository.getBankBalance(playerId));
+    }
+
+    public CompletionStage<BankOperationResult> depositToBank(UUID playerId, BigDecimal amount) {
+        return executeBankOperation(playerId, amount, true);
+    }
+
+    public CompletionStage<BankOperationResult> withdrawFromBank(UUID playerId, BigDecimal amount) {
+        return executeBankOperation(playerId, amount, false);
+    }
+
+    private CompletionStage<BankOperationResult> executeBankOperation(
+            UUID playerId, BigDecimal amount, boolean deposit) {
+        Objects.requireNonNull(playerId, "playerId");
+        if (!isValidAmount(amount)) {
+            return CompletableFuture.completedFuture(new BankOperationResult(
+                    BankOperationResult.Status.INVALID_AMOUNT, null, null));
+        }
+        String reason = deposit ? "Пополнение банковского счёта" : "Снятие с банковского счёта";
+        return repository.moveFundsToBank(playerId, amount.setScale(decimalPlaces),
+                        deposit, playerId, reason)
+                .thenApply(result -> {
+                    if (result.successful()) notifyBalanceChanged(result.walletAccount());
+                    return result;
+                });
+    }
+
     public CompletionStage<AccountOperationResult> deposit(UUID playerId, BigDecimal amount) {
         return executeBalanceOperation(playerId, amount, true, null, "Начисление средств");
     }

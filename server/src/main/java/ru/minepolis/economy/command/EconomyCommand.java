@@ -9,6 +9,7 @@ import ru.minepolis.common.CurrencyFormatter;
 import ru.minepolis.economy.EconomySettings;
 import ru.minepolis.economy.MinePolisEconomy;
 import ru.minepolis.economy.account.AccountOperationResult;
+import ru.minepolis.economy.account.BankOperationResult;
 import ru.minepolis.economy.account.EconomyAccount;
 import ru.minepolis.economy.account.TransferOperationResult;
 
@@ -46,6 +47,7 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
                 case "take" -> handleAdminMutation(sender, args, false);
                 case "pay" -> handlePay(sender, args);
                 case "history", "transactions" -> handleHistory(sender, args);
+                case "bank" -> handleBank(sender, args);
                 default -> sendUsage(sender);
             }
         } catch (IllegalStateException exception) {
@@ -207,6 +209,66 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
         });
     }
 
+
+    private void handleBank(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("§cБанк доступен только игрокам.");
+            return;
+        }
+        if (args.length == 1) {
+            CompletionStage<BigDecimal> operation = plugin.getAccountService()
+                    .getBankBalance(player.getUniqueId());
+            completeOnMainThread(operation, sender, (balance, error) -> {
+                if (error != null) {
+                    reportFailure(sender, "Не удалось получить банковский баланс.", error);
+                    return;
+                }
+                sender.sendMessage("§d§lMinePolis §8» §fБанковский счёт: §d"
+                        + formatBalance(balance) + " " + currencyName(balance));
+            });
+            return;
+        }
+        if (args.length != 3) {
+            sender.sendMessage("§cИспользование: /eco bank [deposit|withdraw] <сумма>");
+            return;
+        }
+
+        boolean deposit;
+        if (args[1].equalsIgnoreCase("deposit")) deposit = true;
+        else if (args[1].equalsIgnoreCase("withdraw")) deposit = false;
+        else {
+            sender.sendMessage("§cИспользование: /eco bank [deposit|withdraw] <сумма>");
+            return;
+        }
+
+        BigDecimal amount = parseAmount(sender, args[2]);
+        if (amount == null) return;
+        CompletionStage<BankOperationResult> operation = plugin.getAccountService()
+                .getOrCreateAccount(player.getUniqueId())
+                .thenCompose(ignored -> deposit
+                        ? plugin.getAccountService().depositToBank(player.getUniqueId(), amount)
+                        : plugin.getAccountService().withdrawFromBank(player.getUniqueId(), amount));
+        completeOnMainThread(operation, sender, (result, error) -> {
+            if (error != null) {
+                reportFailure(sender, "Не удалось выполнить банковскую операцию.", error);
+                return;
+            }
+            if (result.successful()) {
+                sender.sendMessage("§a" + (deposit ? "Пополнение" : "Снятие")
+                        + " выполнено: §f" + formatMoney(amount));
+                sender.sendMessage("§7Кошелёк: §f" + formatBalance(result.walletAccount().balance())
+                        + " §8| §7Банк: §f" + formatBalance(result.bankBalance()));
+                return;
+            }
+            switch (result.status()) {
+                case ACCOUNT_NOT_FOUND -> sender.sendMessage("§cАккаунт не найден. Перезайди на сервер.");
+                case INSUFFICIENT_FUNDS -> sender.sendMessage("§cНедостаточно средств на выбранном счёте.");
+                case INVALID_AMOUNT -> sender.sendMessage("§cНекорректная сумма.");
+                default -> sender.sendMessage("§cБанковская операция не выполнена.");
+            }
+        });
+    }
+
     private void handleHistory(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("§cИстория доступна только игроку.");
@@ -241,8 +303,8 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
             }
             for (var entry : entries) {
                 String sign = switch (entry.type()) {
-                    case "TRANSFER_SENT", "ADMIN_WITHDRAW" -> "§c−";
-                    case "TRANSFER_RECEIVED", "ADMIN_DEPOSIT" -> "§a+";
+                    case "TRANSFER_SENT", "ADMIN_WITHDRAW", "BANK_DEPOSIT" -> "§c−";
+                    case "TRANSFER_RECEIVED", "ADMIN_DEPOSIT", "BANK_WITHDRAW" -> "§a+";
                     default -> "§f";
                 };
                 String other = entry.counterpartyId() == null ? "" : " §7(" + entry.counterpartyId().toString().substring(0, 8) + ")";
@@ -336,6 +398,9 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§f/eco balance §7— свой баланс");
         sender.sendMessage("§f/eco pay <игрок> <сумма> §7— перевод игроку");
         sender.sendMessage("§f/eco history [страница] §7— история операций");
+        sender.sendMessage("§f/eco bank §7— банковский баланс");
+        sender.sendMessage("§f/eco bank deposit <сумма> §7— положить в банк");
+        sender.sendMessage("§f/eco bank withdraw <сумма> §7— снять из банка");
         if (sender.hasPermission(ADMIN_PERMISSION)) {
             sender.sendMessage("§f/eco balance <игрок> §7— баланс игрока");
             sender.sendMessage("§f/eco give <игрок> <сумма> §7— начислить деньги");
@@ -351,11 +416,15 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
             String[] args
     ) {
         if (args.length == 1) {
-            List<String> options = new ArrayList<>(List.of("balance", "pay", "history"));
+            List<String> options = new ArrayList<>(List.of("balance", "pay", "history", "bank"));
             if (sender.hasPermission(ADMIN_PERMISSION)) {
                 options.addAll(List.of("give", "take"));
             }
             return matching(options, args[0]);
+        }
+
+        if (args.length == 2 && args[0].equalsIgnoreCase("bank")) {
+            return matching(List.of("deposit", "withdraw"), args[1]);
         }
 
         if (args.length == 2 && (args[0].equalsIgnoreCase("pay")
