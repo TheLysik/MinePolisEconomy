@@ -647,7 +647,7 @@ public final class EconomyScreen extends Screen {
         return switch (contractFilter) {
             case 0 -> "OPEN".equals(contract.status()) ? "ВЗЯТЬ" : "";
             case 1 -> "OPEN".equals(contract.status()) ? "ОТМЕНИТЬ"
-                    : "SUBMITTED".equals(contract.status()) ? "ПРИНЯТЬ" : "";
+                    : "SUBMITTED".equals(contract.status()) ? "ПОДТВЕРДИТЬ" : "";
             case 2 -> "ACCEPTED".equals(contract.status()) ? "СДАТЬ РАБОТУ" : "";
             default -> "";
         };
