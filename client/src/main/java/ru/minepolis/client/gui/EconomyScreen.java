@@ -13,6 +13,10 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.List;
 import java.util.Locale;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import ru.minepolis.common.EconomyMessage;
 
 /**
  * Main MinePolis window. Navigation is deliberately independent from the
@@ -125,6 +129,8 @@ public final class EconomyScreen extends Screen {
 
         if (activeSection == 0) {
             renderBalanceOverview(graphics, contentX, contentY + 46, contentRight);
+        } else if (activeSection == 8) {
+            renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
         } else {
             renderSectionPlaceholder(graphics, contentX, contentY + 46, contentRight, bottom);
         }
@@ -200,6 +206,67 @@ public final class EconomyScreen extends Screen {
                     x + 14, y + 40, MUTED_COLOR);
         }
 
+    }
+
+    private void renderHistory(GuiGraphics graphics, int x, int y, int right, int bottom) {
+        int cardBottom = bottom - 38;
+        graphics.fill(x, y, right, cardBottom, 0xFF050505);
+        drawBorder(graphics, x, y, right, cardBottom, 0xFF626A75);
+        graphics.drawString(font, "ПОСЛЕДНИЕ ОПЕРАЦИИ", x + 12, y + 9, TEXT_COLOR);
+        graphics.drawString(font, "Дата", right - 91, y + 9, MUTED_COLOR);
+
+        switch (EconomyClientState.historyStatus()) {
+            case IDLE, LOADING -> graphics.drawCenteredString(font, "Загрузка истории...",
+                    (x + right) / 2, y + 92, MUTED_COLOR);
+            case ERROR -> graphics.drawCenteredString(font, "История временно недоступна",
+                    (x + right) / 2, y + 92, 0xFFFF8585);
+            case READY -> {
+                List<EconomyMessage.TransactionEntry> entries = EconomyClientState.history();
+                if (entries.isEmpty()) {
+                    graphics.drawCenteredString(font, "Операций пока нет",
+                            (x + right) / 2, y + 92, MUTED_COLOR);
+                } else {
+                    DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("dd.MM.yy HH:mm")
+                            .withZone(ZoneId.systemDefault());
+                    for (int i = 0; i < entries.size(); i++) {
+                        EconomyMessage.TransactionEntry entry = entries.get(i);
+                        int rowY = y + 27 + i * 15;
+                        String label = switch (entry.type()) {
+                            case "TRANSFER_SENT" -> "Перевод";
+                            case "TRANSFER_RECEIVED" -> "Поступление";
+                            case "ADMIN_DEPOSIT" -> "Начисление";
+                            case "ADMIN_WITHDRAW" -> "Списание";
+                            default -> entry.type();
+                        };
+                        boolean positive = "TRANSFER_RECEIVED".equals(entry.type())
+                                || "ADMIN_DEPOSIT".equals(entry.type());
+                        int amountColor = positive ? 0xFF65D6A0 : 0xFFFF8585;
+                        String other = font.plainSubstrByWidth(entry.counterpartyName(), 112);
+                        String amount = (positive ? "+" : "−") + entry.amount() + " ✦";
+                        graphics.drawString(font, label, x + 12, rowY, TEXT_COLOR);
+                        graphics.drawString(font, other, x + 105, rowY, MUTED_COLOR);
+                        graphics.drawString(font, font.plainSubstrByWidth(amount, 88),
+                                right - 96, rowY, amountColor);
+                        graphics.drawString(font, dateFormat.format(Instant.ofEpochMilli(entry.createdAtEpochMilli())),
+                                right - 91, rowY + 9, 0xFF777E88);
+                        if (i < entries.size() - 1)
+                            graphics.fill(x + 10, rowY + 13, right - 10, rowY + 14, 0xFF242424);
+                    }
+                }
+            }
+        }
+
+        int controlsY = cardBottom - 22;
+        int previousX = x + 10;
+        int nextX = right - 72;
+        drawBorder(graphics, previousX, controlsY, previousX + 58, controlsY + 18, 0xFF555555);
+        drawBorder(graphics, nextX, controlsY, nextX + 58, controlsY + 18, 0xFF555555);
+        graphics.drawCenteredString(font, "‹ Назад", previousX + 29, controlsY + 5,
+                EconomyClientState.historyPage() > 0 ? TEXT_COLOR : 0xFF555555);
+        graphics.drawCenteredString(font, "Далее ›", nextX + 29, controlsY + 5,
+                EconomyClientState.historyHasNext() ? TEXT_COLOR : 0xFF555555);
+        graphics.drawCenteredString(font, "Страница " + (EconomyClientState.historyPage() + 1),
+                (x + right) / 2, controlsY + 5, MUTED_COLOR);
     }
 
     private void renderSectionPlaceholder(
@@ -334,12 +401,31 @@ public final class EconomyScreen extends Screen {
             int right = left + panelWidth;
             if (mouseY >= top + 11 && mouseY < top + 31) {
                 if (mouseX >= right - 58 && mouseX < right - 38) {
-                    EconomyClientNetwork.requestBalance();
+                    if (activeSection == 8) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
+                    else EconomyClientNetwork.requestBalance();
                     return true;
                 }
                 if (mouseX >= right - 32 && mouseX < right - 12) {
                     onClose();
                     return true;
+                }
+            }
+
+            if (activeSection == 8) {
+                int historyX = left + SIDEBAR_WIDTH + 18;
+                int historyRight = right - 18;
+                int controlsY = top + panelHeight - 38 - 22;
+                if (mouseY >= controlsY && mouseY < controlsY + 18) {
+                    if (mouseX >= historyX + 10 && mouseX < historyX + 68
+                            && EconomyClientState.historyPage() > 0) {
+                        EconomyClientNetwork.requestHistory(EconomyClientState.historyPage() - 1);
+                        return true;
+                    }
+                    if (mouseX >= historyRight - 72 && mouseX < historyRight - 14
+                            && EconomyClientState.historyHasNext()) {
+                        EconomyClientNetwork.requestHistory(EconomyClientState.historyPage() + 1);
+                        return true;
+                    }
                 }
             }
 
@@ -352,6 +438,7 @@ public final class EconomyScreen extends Screen {
                 if (mouseY >= navY && index >= 0 && index < SECTIONS.size()
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
                     activeSection = index;
+                    if (activeSection == 8) EconomyClientNetwork.requestHistory(0);
                     return true;
                 }
             }
