@@ -49,8 +49,8 @@ public final class EconomyScreen extends Screen {
             SUCCESS_COLOR, 0xFF8DBBEA, 0xFFE3C38E, 0xFFB6A3DF, SUCCESS_COLOR,
             0xFFD69CBF, 0xFF8DBBEA, 0xFFE3C38E, 0xFFB6A3DF
     };
-    private static final int SIDEBAR_WIDTH = 164;
-    private static final int NAV_ROW_HEIGHT = 27;
+    private static final int SIDEBAR_WIDTH = 174;
+    private static final int NAV_ROW_HEIGHT = 32;
     private static final int CORNER_RADIUS = 28;
     private static final long OPEN_ANIMATION_MS = 620L;
     private static final long CLOSE_ANIMATION_MS = 520L;
@@ -59,7 +59,7 @@ public final class EconomyScreen extends Screen {
             DateTimeFormatter.ofPattern("dd.MM.yy HH:mm").withZone(ZoneId.systemDefault());
 
     private static final List<Section> SECTIONS = List.of(
-            new Section("Мой баланс", "Ваш счёт и доступные средства.", "ФИНАНСЫ"),
+            new Section("Главная", "Ваш город начинается здесь.", "MINEPOLIS CENTRAL"),
             new Section("Переводы", "Перевод Арконов другим игрокам.", "ФИНАНСЫ"),
             new Section("Банк", "Перемещайте Арконы между кошельком и банковским счётом.", "ФИНАНСЫ"),
             new Section("Контракты", "Задания игроков и получение наград.", "ГОРОД"),
@@ -104,8 +104,8 @@ public final class EconomyScreen extends Screen {
         openedAt = Util.getMillis();
 
         // Keep one stable design coordinate system; the complete window scales to the available GUI space.
-        panelWidth = 660;
-        panelHeight = 360;
+        panelWidth = 1000;
+        panelHeight = 560;
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
 
@@ -143,23 +143,37 @@ public final class EconomyScreen extends Screen {
                 bottom - 24, CORNER_RADIUS - 1, SIDEBAR_COLOR);
         graphics.fill(left + SIDEBAR_WIDTH, top + 44,
                 left + SIDEBAR_WIDTH + 1, bottom - 30, BORDER_COLOR);
-        drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 66, top + 9, "↻", true);
-        drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 36, top + 9, "×", false);
+        drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 58, top + 16, "↻", true);
+        drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 30, top + 16, "×", false);
 
-        graphics.drawString(font, Component.literal("MINEPOLIS").withStyle(Style.EMPTY.withBold(true)),
-                left + 16, top + 8, TEXT_COLOR);
-        graphics.drawString(font, "ГОРОДСКАЯ СИСТЕМА", left + 16, top + 26, ACCENT_COLOR);
+        graphics.drawString(font, Component.literal("MP").withStyle(Style.EMPTY.withBold(true)),
+                left + 20, top + 19, 0xFFB36BFF);
+        graphics.drawString(font, Component.literal("CENTRAL").withStyle(Style.EMPTY.withBold(true)),
+                left + 49, top + 19, TEXT_COLOR);
+        graphics.fill(left + 130, top + 12, left + 131, top + 44, DIVIDER_COLOR);
+        String playerName = Minecraft.getInstance().player == null ? "Игрок"
+                : Minecraft.getInstance().player.getGameProfile().getName();
+        graphics.drawString(font, playerName, left + 146, top + 19, TEXT_COLOR);
+        if (EconomyClientState.status() == EconomyClientState.Status.READY
+                && EconomyClientState.balance() != null) {
+            graphics.drawString(font, formatBankBalance(EconomyClientState.balance()) + " "
+                    + EconomyClientState.currencySymbol(), right - 188, top + 19, ACCENT_COLOR);
+        } else {
+            graphics.drawString(font, "MinePolis", right - 188, top + 19, MUTED_COLOR);
+        }
 
         renderNavigation(graphics, uiMouseX, uiMouseY);
 
         Section section = SECTIONS.get(activeSection);
-        int contentY = top + 65;
-        graphics.drawString(font, section.group(), contentX, contentY - 10, ACCENT_COLOR);
-        graphics.drawString(font, section.title(), contentX, contentY + 4, TEXT_COLOR);
-        graphics.drawString(font, section.description(), contentX, contentY + 21, MUTED_COLOR);
+        int contentY = top + 76;
+        if (activeSection != 0) {
+            graphics.drawString(font, section.group(), contentX, contentY - 10, ACCENT_COLOR);
+            graphics.drawString(font, section.title(), contentX, contentY + 4, TEXT_COLOR);
+            graphics.drawString(font, section.description(), contentX, contentY + 21, MUTED_COLOR);
+        }
 
         if (activeSection == 0) {
-            renderBalanceOverview(graphics, contentX, contentY + 46, contentRight, uiMouseX, uiMouseY);
+            renderBalanceOverview(graphics, contentX, contentY, contentRight, uiMouseX, uiMouseY);
         } else if (activeSection == 8) {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 1) {
@@ -179,7 +193,7 @@ public final class EconomyScreen extends Screen {
 
     private void renderNavigation(GuiGraphics graphics, int mouseX, int mouseY) {
         int navX = left + 10;
-        int navY = top + 53;
+        int navY = top + 62;
         int navWidth = SIDEBAR_WIDTH - 20;
 
         for (int i = 0; i < SECTIONS.size(); i++) {
@@ -206,64 +220,74 @@ public final class EconomyScreen extends Screen {
 
     private void renderBalanceOverview(GuiGraphics graphics, int x, int y, int right,
                                         int mouseX, int mouseY) {
-        int cardBottom = y + 104;
-        graphics.fill(x, y, right, cardBottom, CARD_COLOR);
-        drawBorder(graphics, x, y, right, cardBottom, BORDER_COLOR);
-        graphics.fill(x + 1, y + 10, x + 3, cardBottom - 10, SECTION_COLORS[0]);
-        graphics.drawString(font, "ТЕКУЩИЙ БАЛАНС", x + 14, y + 12, MUTED_COLOR);
-
-        switch (EconomyClientState.status()) {
-            case READY -> {
-                BigDecimal balance = EconomyClientState.balance();
-                String pattern = EconomyClientState.decimalPlaces() == 0
-                        ? "#,##0"
-                        : "#,##0." + "0".repeat(EconomyClientState.decimalPlaces());
-                DecimalFormat format = new DecimalFormat(pattern,
-                        DecimalFormatSymbols.getInstance(Locale.US));
-                graphics.drawString(font, format.format(balance),
-                        x + 14, y + 34, TEXT_COLOR);
-                graphics.drawString(font,
-                        EconomyClientState.currencySymbol() + "  "
-                                + CurrencyFormatter.formatName(balance, EconomyClientState.currencyName()),
-                        x + 14, y + 57, ACCENT_COLOR);
-                graphics.drawString(font, "Средства доступны для переводов и покупок.",
-                        x + 14, y + 79, MUTED_COLOR);
-            }
-            case LOADING -> {
-                graphics.drawString(font, "Загрузка баланса...",
-                        x + 14, y + 40, TEXT_COLOR);
-                graphics.drawString(font, "Ожидаем ответ сервера MinePolis",
-                        x + 14, y + 66, MUTED_COLOR);
-            }
-            case ERROR -> {
-                graphics.drawString(font, "Баланс временно недоступен",
-                        x + 14, y + 40, DANGER_COLOR);
-                graphics.drawString(font, "Код ошибки: " + EconomyClientState.errorCode(),
-                        x + 14, y + 66, MUTED_COLOR);
-            }
-            case IDLE -> graphics.drawString(font, "Ожидание запроса...",
-                    x + 14, y + 40, MUTED_COLOR);
+        int heroBottom = y + 91;
+        drawRoundedRect(graphics, x, y, right, heroBottom, 14, 0xFF35264C);
+        drawRoundedRect(graphics, x + 1, y + 1, right - 1, heroBottom - 1, 13, 0xFF211D35);
+        graphics.fill(x + 2, heroBottom - 23, right - 2, heroBottom - 2, 0xFF29243D);
+        int skylineBase = heroBottom - 23;
+        int[] bx = {right - 258, right - 229, right - 196, right - 163, right - 133, right - 98, right - 62, right - 34};
+        int[] bh = {27, 42, 34, 57, 39, 49, 31, 23};
+        for (int i = 0; i < bx.length; i++) {
+            graphics.fill(bx[i], skylineBase - bh[i], bx[i] + 19, skylineBase, 0xFF403653);
+            graphics.fill(bx[i] + 4, skylineBase - bh[i] + 7, bx[i] + 7, skylineBase - 3, 0xFF8A6BA9);
+            graphics.fill(bx[i] + 12, skylineBase - bh[i] + 12, bx[i] + 15, skylineBase - 3, 0xFF8A6BA9);
         }
+        graphics.drawString(font, "ДОБРО ПОЖАЛОВАТЬ В MINEPOLIS", x + 20, y + 17, TEXT_COLOR);
+        graphics.drawString(font, "Строй. Развивайся. Создавай своё будущее.", x + 20, y + 40, MUTED_COLOR);
+        drawContractButton(graphics, x + 20, y + 60, 112, 22, "МОЙ БАЛАНС  →", true,
+                mouseX, mouseY, 0xFFB77AFF);
 
-        int shortcutY = y + 116;
-        int shortcutBottom = y + 190;
+        int statsY = heroBottom + 10;
+        int statsBottom = statsY + 57;
         int gap = 9;
-        int cardWidth = (right - x - gap * 2) / 3;
-        String[] titles = {"ПЕРЕВОДЫ", "БАНК", "ИСТОРИЯ"};
-        String[] descriptions = {"Отправить Арконы", "Ваш банковский счёт", "Все операции"};
-        int[] colors = {SECTION_COLORS[1], SECTION_COLORS[2], SECTION_COLORS[8]};
+        int statWidth = (right - x - gap * 2) / 3;
         for (int i = 0; i < 3; i++) {
-            int cardX = x + i * (cardWidth + gap);
-            boolean hovered = mouseX >= cardX && mouseX < cardX + cardWidth
-                    && mouseY >= shortcutY && mouseY < shortcutBottom;
-            drawBorder(graphics, cardX, shortcutY, cardX + cardWidth, shortcutBottom,
-                    hovered ? colors[i] : BORDER_COLOR);
-            graphics.drawString(font, titles[i], cardX + 10, shortcutY + 17,
-                    hovered ? colors[i] : TEXT_COLOR);
-            graphics.drawString(font, descriptions[i], cardX + 10, shortcutY + 42,
-                    MUTED_COLOR);
-            graphics.drawString(font, "ОТКРЫТЬ  →", cardX + 10, shortcutY + 57,
-                    hovered ? colors[i] : MUTED_SUBTLE_COLOR);
+            int sx = x + i * (statWidth + gap);
+            drawRoundedRect(graphics, sx, statsY, sx + statWidth, statsBottom, 10, BORDER_COLOR);
+            drawRoundedRect(graphics, sx + 1, statsY + 1, sx + statWidth - 1, statsBottom - 1, 9, CARD_COLOR);
+        }
+        graphics.drawString(font, "ВАШ БАЛАНС", x + 14, statsY + 10, MUTED_COLOR);
+        if (EconomyClientState.balance() != null) {
+            graphics.drawString(font, formatBankBalance(EconomyClientState.balance()) + " "
+                    + EconomyClientState.currencySymbol(), x + 14, statsY + 31, TEXT_COLOR);
+        } else {
+            graphics.drawString(font, "Загрузка…", x + 14, statsY + 31, MUTED_COLOR);
+        }
+        int sx2 = x + statWidth + gap;
+        graphics.drawString(font, "ГОРОДСКОЙ БАНК", sx2 + 14, statsY + 10, MUTED_COLOR);
+        graphics.drawString(font, "Переводы и накопления", sx2 + 14, statsY + 31, TEXT_COLOR);
+        int sx3 = x + (statWidth + gap) * 2;
+        graphics.drawString(font, "MINEPOLIS", sx3 + 14, statsY + 10, MUTED_COLOR);
+        graphics.drawString(font, "Городская система", sx3 + 14, statsY + 31, TEXT_COLOR);
+
+        int cardsY = statsBottom + 12;
+        int cardGap = 9;
+        int cardWidth = (right - x - cardGap * 3) / 4;
+        int cardHeight = 91;
+        int[] targets = {2, 7, 3, 1, 4, 5, 6, 8};
+        String[] names = {"БАНК", "МЕТРО", "КОНТРАКТЫ", "ПЕРЕВОДЫ",
+                "НЕДВИЖИМОСТЬ", "АКСЕССУАРЫ", "КОЛЛЕКЦИЯ", "ИСТОРИЯ"};
+        String[] subtitles = {"Переводы и финансы", "Схема и маршруты", "Работа и награды", "Отправить Арконы",
+                "Покупка и аренда", "Магазин предметов", "Ваши предметы", "Все операции"};
+        int[] accents = {0xFFB68CFF, 0xFF8EA8FF, 0xFFE0B17B, 0xFF8BCBB8,
+                0xFFB68CFF, 0xFF9DB6EA, 0xFFD59CC2, 0xFF91D8C6};
+        for (int i = 0; i < targets.length; i++) {
+            int col = i % 4;
+            int row = i / 4;
+            int cx = x + col * (cardWidth + cardGap);
+            int cy = cardsY + row * (cardHeight + 9);
+            boolean hovered = mouseX >= cx && mouseX < cx + cardWidth
+                    && mouseY >= cy && mouseY < cy + cardHeight;
+            drawRoundedRect(graphics, cx, cy, cx + cardWidth, cy + cardHeight, 10,
+                    hovered ? accents[i] : BORDER_COLOR);
+            drawRoundedRect(graphics, cx + 1, cy + 1, cx + cardWidth - 1, cy + cardHeight - 1, 9,
+                    hovered ? NAV_SELECTED_COLOR : CARD_COLOR);
+            graphics.fill(cx + 12, cy + 12, cx + 15, cy + cardHeight - 12, accents[i]);
+            graphics.drawString(font, names[i], cx + 23, cy + 28,
+                    hovered ? accents[i] : TEXT_COLOR);
+            graphics.drawString(font, subtitles[i], cx + 23, cy + 51, MUTED_COLOR);
+            graphics.drawString(font, "→", cx + cardWidth - 19, cy + 68,
+                    hovered ? accents[i] : MUTED_COLOR);
         }
     }
 
@@ -709,7 +733,7 @@ public final class EconomyScreen extends Screen {
         float availableWidth = Math.max(1.0F, width - 32.0F);
         float availableHeight = Math.max(1.0F, height - 32.0F);
         return Math.max(0.1F, Math.min(1.0F,
-                Math.min(availableWidth / 660.0F, availableHeight / 360.0F)));
+                Math.min(availableWidth / 1000.0F, availableHeight / 560.0F)));
     }
 
     private void drawHeaderControl(GuiGraphics graphics, int mouseX, int mouseY,
@@ -834,8 +858,8 @@ public final class EconomyScreen extends Screen {
             mouseX = width / 2.0 + (mouseX - width / 2.0) / scale;
             mouseY = height / 2.0 + (mouseY - height / 2.0) / scale;
             int right = left + panelWidth;
-            if (mouseY >= top + 9 && mouseY < top + 33) {
-                if (mouseX >= right - 66 && mouseX < right - 42) {
+            if (mouseY >= top + 16 && mouseY < top + 40) {
+                if (mouseX >= right - 58 && mouseX < right - 34) {
                     if (activeSection == 8) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
@@ -843,7 +867,7 @@ public final class EconomyScreen extends Screen {
                     else EconomyClientNetwork.requestBalance();
                     return true;
                 }
-                if (mouseX >= right - 36 && mouseX < right - 12) {
+                if (mouseX >= right - 30 && mouseX < right - 6) {
                     onClose();
                     return true;
                 }
@@ -851,7 +875,7 @@ public final class EconomyScreen extends Screen {
 
 
             int navX = left + 10;
-            int navY = top + 53;
+            int navY = top + 62;
             int navWidth = SIDEBAR_WIDTH - 20;
             if (mouseX >= navX && mouseX < navX + navWidth
                     && mouseY >= navY && mouseY < navY + SECTIONS.size() * NAV_ROW_HEIGHT) {
@@ -885,20 +909,25 @@ public final class EconomyScreen extends Screen {
 
             if (activeSection == 0) {
                 int overviewX = left + SIDEBAR_WIDTH + 18;
-                int overviewY = top + 65 + 46;
-                int shortcutY = overviewY + 116;
-                int shortcutBottom = overviewY + 190;
-                int shortcutGap = 9;
-                int shortcutWidth = (right - 18 - overviewX - shortcutGap * 2) / 3;
-                if (mouseY >= shortcutY && mouseY < shortcutBottom) {
-                    for (int i = 0; i < 3; i++) {
-                        int cardX = overviewX + i * (shortcutWidth + shortcutGap);
-                        if (mouseX >= cardX && mouseX < cardX + shortcutWidth) {
-                            activeSection = switch (i) {
-                                case 0 -> 1;
-                                case 1 -> 2;
-                                default -> 8;
-                            };
+                int overviewY = top + 76;
+                int heroBottom = overviewY + 91;
+                if (mouseY >= overviewY + 60 && mouseY < overviewY + 82
+                        && mouseX >= overviewX + 20 && mouseX < overviewX + 132) {
+                    activeSection = 8;
+                    EconomyClientNetwork.requestHistory(0);
+                    return true;
+                }
+                int statsBottom = heroBottom + 10 + 57;
+                int cardsY = statsBottom + 12;
+                int cardGap = 9;
+                int cardWidth = (right - 18 - overviewX - cardGap * 3) / 4;
+                int cardHeight = 91;
+                if (mouseY >= cardsY && mouseY < cardsY + cardHeight * 2 + 9) {
+                    int row = (mouseY - cardsY) / (cardHeight + 9);
+                    int col = (mouseX - overviewX) / (cardWidth + cardGap);
+                    if (row >= 0 && row < 2 && col >= 0 && col < 4) {
+                        int[] targets = {2, 7, 3, 1, 4, 5, 6, 8};
+                        activeSection = targets[row * 4 + col];
                             if (activeSection == 1) {
                                 EconomyClientNetwork.requestPlayers();
                                 selectedPlayerIndex = -1;
