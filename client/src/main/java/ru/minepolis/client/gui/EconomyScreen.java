@@ -6,6 +6,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import ru.minepolis.client.network.EconomyClientNetwork;
 import ru.minepolis.client.network.EconomyClientState;
+import ru.minepolis.common.CurrencyFormatter;
 
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
@@ -126,7 +127,7 @@ public final class EconomyScreen extends Screen {
                 graphics.drawString(font, format.format(balance),
                         x + 16, y + 39, TEXT_COLOR);
                 graphics.drawString(font,
-                        EconomyClientState.currencySymbol() + "  " + EconomyClientState.currencyName(),
+                        EconomyClientState.currencySymbol() + "  " + CurrencyFormatter.formatName(balance, EconomyClientState.currencyName()),
                         x + 16, y + 62, ACCENT_COLOR);
                 graphics.drawString(font, "Данные получены с сервера Paper",
                         x + 16, y + 88, MUTED_COLOR);
