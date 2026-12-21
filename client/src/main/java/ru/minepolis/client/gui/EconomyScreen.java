@@ -923,8 +923,8 @@ public final class EconomyScreen extends Screen {
                 int cardWidth = (right - 18 - overviewX - cardGap * 3) / 4;
                 int cardHeight = 91;
                 if (mouseY >= cardsY && mouseY < cardsY + cardHeight * 2 + 9) {
-                    int row = (mouseY - cardsY) / (cardHeight + 9);
-                    int col = (mouseX - overviewX) / (cardWidth + cardGap);
+                    int row = (int) ((mouseY - cardsY) / (cardHeight + 9));
+                    int col = (int) ((mouseX - overviewX) / (cardWidth + cardGap));
                     if (row >= 0 && row < 2 && col >= 0 && col < 4) {
                         int[] targets = {2, 7, 3, 1, 4, 5, 6, 8};
                         activeSection = targets[row * 4 + col];
