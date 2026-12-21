@@ -63,7 +63,6 @@ public final class CosmeticsScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         int right = left + PANEL_WIDTH;
         int bottom = top + PANEL_HEIGHT;
-        graphics.fill(0, 0, width, height, 0xD9141A22);
         graphics.fill(left, top, right, bottom, 0xFF202833);
         graphics.fill(left, top, right, top + 36, 0xFF121820);
         graphics.renderOutline(left, top, PANEL_WIDTH, PANEL_HEIGHT, 0xFF8799AD);
