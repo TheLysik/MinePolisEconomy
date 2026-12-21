@@ -34,6 +34,18 @@ class CosmeticsProtocolTest {
     }
 
     @Test
+    void equippedPlayerStateRoundTripsIncludingUnequip() {
+        var playerId = java.util.UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+        List<EconomyMessage> messages = List.of(
+                new EconomyMessage.CosmeticPlayerState(playerId, "baby_dragon"),
+                new EconomyMessage.CosmeticPlayerState(playerId, null)
+        );
+        for (EconomyMessage message : messages) {
+            assertEquals(message, EconomyProtocol.decode(EconomyProtocol.encode(message)));
+        }
+    }
+
+    @Test
     void collectionRejectsMoreThanOneEquippedItem() {
         assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.CosmeticsCollectionResponse(List.of(
                 new EconomyMessage.CosmeticEntry("soft_aura", true, true),
