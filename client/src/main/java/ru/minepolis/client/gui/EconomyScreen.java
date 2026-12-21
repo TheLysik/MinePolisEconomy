@@ -1,5 +1,6 @@
 package ru.minepolis.client.gui;
 
+import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -34,7 +35,9 @@ public final class EconomyScreen extends Screen {
     private static final int SIDEBAR_WIDTH = 164;
     private static final int NAV_ROW_HEIGHT = 27;
     private static final int CORNER_RADIUS = 28;
-    private static final float ANIMATION_STEP = 0.10F;
+    private static final long OPEN_ANIMATION_MS = 560L;
+    private static final long CLOSE_ANIMATION_MS = 460L;
+    private static final int OUTLINE_THICKNESS = 1;
 
     private static final List<Section> SECTIONS = List.of(
             new Section("Мой баланс", "Ваш счёт и доступные средства.", "ФИНАНСЫ"),
@@ -54,8 +57,9 @@ public final class EconomyScreen extends Screen {
     private int top;
     private int activeSection;
     private final float[] hoverProgress = new float[SECTIONS.size()];
-    private float animationProgress;
-    private float previousAnimationProgress;
+    private long openedAt;
+    private long closingAt;
+    private float closingStartProgress;
     private boolean closing;
 
     public EconomyScreen() {
@@ -65,6 +69,7 @@ public final class EconomyScreen extends Screen {
     @Override
     protected void init() {
         EconomyClientNetwork.requestBalance();
+        openedAt = Util.getMillis();
 
         panelWidth = Math.min(660, width - 48);
         panelHeight = Math.min(360, height - 48);
@@ -82,10 +87,8 @@ public final class EconomyScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 
-        float progress = previousAnimationProgress
-                + (animationProgress - previousAnimationProgress) * partialTick;
-        float eased = smoothStep(progress);
-        float scale = 0.015F + 0.985F * eased;
+        float progress = getAnimationProgress();
+        float scale = 0.015F + 0.985F * progress;
         graphics.pose().pushPose();
         graphics.pose().translate(width / 2.0, height / 2.0, 0.0);
         graphics.pose().scale(scale, scale, 1.0F);
@@ -99,9 +102,10 @@ public final class EconomyScreen extends Screen {
         drawRoundedRect(graphics, left, top, right, bottom, CORNER_RADIUS, BORDER_COLOR);
         drawRoundedRect(graphics, left + 1, top + 1, right - 1, bottom - 1,
                 CORNER_RADIUS - 1, PANEL_COLOR);
-        drawRoundedRect(graphics, left + 1, top + 1, right - 1, top + 44,
+        drawTopRoundedSection(graphics, left + 1, top + 1, right - 1, top + 44,
                 CORNER_RADIUS - 1, HEADER_COLOR);
-        graphics.fill(left + 1, top + 44, left + SIDEBAR_WIDTH, bottom - 24, SIDEBAR_COLOR);
+        drawBottomRoundedSection(graphics, left + 1, top + 44, left + SIDEBAR_WIDTH,
+                bottom - 24, CORNER_RADIUS - 1, SIDEBAR_COLOR);
         graphics.fill(left + SIDEBAR_WIDTH, top + 44,
                 left + SIDEBAR_WIDTH + 1, bottom - 24, 0xFF555555);
         drawHeaderControl(graphics, mouseX, mouseY, right - 58, top + 11, "↻", true);
@@ -237,55 +241,110 @@ public final class EconomyScreen extends Screen {
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
-    private static float smoothStep(float value) {
-        float t = Math.max(0.0F, Math.min(1.0F, value));
-        return t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
-    }
-
+    /**
+     * Scanline rounded rectangle with fractional edge coverage for smooth curves.
+     */
     private static void drawRoundedRect(GuiGraphics graphics, int left, int top,
                                         int right, int bottom, int radius, int color) {
-        int safeRadius = Math.min(radius, Math.min((right - left) / 2, (bottom - top) / 2));
+        int safeRadius = Math.max(0, Math.min(radius,
+                Math.min((right - left) / 2, (bottom - top) / 2)));
+        if (safeRadius == 0) {
+            graphics.fill(left, top, right, bottom, color);
+            return;
+        }
         for (int y = top; y < bottom; y++) {
-            int edgeDistance = Math.min(y - top, bottom - 1 - y);
-            int inset = 0;
-            if (edgeDistance < safeRadius) {
-                double curveY = safeRadius - edgeDistance - 0.5D;
-                inset = safeRadius - (int) Math.floor(
-                        Math.sqrt((double) safeRadius * safeRadius - curveY * curveY));
+            double centerY = y + 0.5D;
+            double topDistance = centerY - (top + safeRadius);
+            double bottomDistance = centerY - (bottom - safeRadius);
+            double inset = 0.0D;
+            if (topDistance < 0.0D) {
+                inset = safeRadius - Math.sqrt(Math.max(0.0D,
+                        safeRadius * safeRadius - topDistance * topDistance));
+            } else if (bottomDistance > 0.0D) {
+                inset = safeRadius - Math.sqrt(Math.max(0.0D,
+                        safeRadius * safeRadius - bottomDistance * bottomDistance));
             }
-            graphics.fill(left + inset, y, right - inset, y + 1, color);
+            drawAntialiasedScanline(graphics, left + inset, right - inset, y, color);
+        }
+    }
+
+    private static void drawTopRoundedSection(GuiGraphics graphics, int left, int top,
+                                               int right, int bottom, int radius, int color) {
+        int safeRadius = Math.max(0, Math.min(radius,
+                Math.min((right - left) / 2, bottom - top)));
+        for (int y = top; y < bottom; y++) {
+            double distance = top + safeRadius - (y + 0.5D);
+            double inset = distance > 0.0D
+                    ? safeRadius - Math.sqrt(Math.max(0.0D, safeRadius * safeRadius - distance * distance))
+                    : 0.0D;
+            drawAntialiasedScanline(graphics, left + inset, right - inset, y, color);
+        }
+    }
+
+    private static void drawBottomRoundedSection(GuiGraphics graphics, int left, int top,
+                                                  int right, int bottom, int radius, int color) {
+        int safeRadius = Math.max(0, Math.min(radius,
+                Math.min((right - left) / 2, bottom - top)));
+        for (int y = top; y < bottom; y++) {
+            double distance = y + 0.5D - (bottom - safeRadius);
+            double inset = distance > 0.0D
+                    ? safeRadius - Math.sqrt(Math.max(0.0D, safeRadius * safeRadius - distance * distance))
+                    : 0.0D;
+            drawAntialiasedScanline(graphics, left + inset, right, y, color);
+        }
+    }
+
+    private static void drawAntialiasedScanline(GuiGraphics graphics, double leftEdge,
+                                                 double rightEdge, int y, int color) {
+        int firstFull = (int) Math.ceil(leftEdge);
+        int lastFull = (int) Math.floor(rightEdge);
+        if (firstFull < lastFull) {
+            graphics.fill(firstFull, y, lastFull, y + 1, color);
+        }
+        int leftPixel = (int) Math.floor(leftEdge);
+        float leftCoverage = (float) (leftPixel + 1.0D - leftEdge);
+        if (leftCoverage > 0.0F) {
+            graphics.fill(leftPixel, y, leftPixel + 1, y + 1,
+                    withAlpha(color, Math.round(((color >>> 24) & 255) * leftCoverage)));
+        }
+        int rightPixel = (int) Math.floor(rightEdge);
+        float rightCoverage = (float) (rightEdge - rightPixel);
+        if (rightCoverage > 0.0F && rightPixel != leftPixel) {
+            graphics.fill(rightPixel, y, rightPixel + 1, y + 1,
+                    withAlpha(color, Math.round(((color >>> 24) & 255) * rightCoverage)));
         }
     }
 
     private static void drawBorder(GuiGraphics graphics, int left, int top,
                                    int right, int bottom, int color) {
-        drawRoundedRect(graphics, left, top, right, bottom, 9, color);
-        drawRoundedRect(graphics, left + 1, top + 1, right - 1, bottom - 1, 8, 0xFF050505);
+        drawRoundedRect(graphics, left, top, right, bottom, 10, color);
+        drawRoundedRect(graphics, left + OUTLINE_THICKNESS, top + OUTLINE_THICKNESS,
+                right - OUTLINE_THICKNESS, bottom - OUTLINE_THICKNESS, 9, PANEL_COLOR);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (closing || animationProgress < 0.999F) {
+        if (closing || getAnimationProgress() < 0.999F) {
             return true;
         }
         if (button == 0) {
-            float scale = 0.015F + 0.985F * smoothStep(animationProgress);
+            float scale = 0.015F + 0.985F * getAnimationProgress();
             mouseX = width / 2.0 + (mouseX - width / 2.0) / scale;
             mouseY = height / 2.0 + (mouseY - height / 2.0) / scale;
             int right = left + panelWidth;
-            if (mouseY >= top + 14 && mouseY < top + 36) {
-                if (mouseX >= right - 66 && mouseX < right - 44) {
+            if (mouseY >= top + 11 && mouseY < top + 31) {
+                if (mouseX >= right - 58 && mouseX < right - 38) {
                     EconomyClientNetwork.requestBalance();
                     return true;
                 }
-                if (mouseX >= right - 36 && mouseX < right - 14) {
+                if (mouseX >= right - 32 && mouseX < right - 12) {
                     onClose();
                     return true;
                 }
             }
 
             int navX = left + 10;
-            int navY = top + 64;
+            int navY = top + 53;
             int navWidth = SIDEBAR_WIDTH - 20;
 
             if (mouseX >= navX && mouseX < navX + navWidth) {
@@ -300,22 +359,42 @@ public final class EconomyScreen extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    private float getAnimationProgress() {
+        long now = Util.getMillis();
+        if (closing) {
+            long duration = Math.max(1L, Math.round(CLOSE_ANIMATION_MS * closingStartProgress));
+            float elapsed = Math.min(1.0F, (float) (now - closingAt) / duration);
+            return closingStartProgress * (1.0F - easeInOutCubic(elapsed));
+        }
+        float elapsed = Math.min(1.0F, (float) (now - openedAt) / OPEN_ANIMATION_MS);
+        return easeOutQuint(elapsed);
+    }
+
+    private static float easeOutQuint(float value) {
+        float inverse = 1.0F - Math.max(0.0F, Math.min(1.0F, value));
+        return 1.0F - inverse * inverse * inverse * inverse * inverse;
+    }
+
+    private static float easeInOutCubic(float value) {
+        float t = Math.max(0.0F, Math.min(1.0F, value));
+        return t < 0.5F ? 4.0F * t * t * t
+                : 1.0F - (float) Math.pow(-2.0F * t + 2.0F, 3.0D) / 2.0F;
+    }
+
     @Override
     public void tick() {
         super.tick();
-        previousAnimationProgress = animationProgress;
-        if (closing) {
-            if (animationProgress <= 0.0F) {
-                net.minecraft.client.Minecraft.getInstance().setScreen(null);
-                return;
-            }
-            animationProgress = Math.max(0.0F, animationProgress - ANIMATION_STEP);
-        } else {
-            animationProgress = Math.min(1.0F, animationProgress + ANIMATION_STEP);
+        if (closing && getAnimationProgress() <= 0.0F) {
+            net.minecraft.client.Minecraft.getInstance().setScreen(null);
         }
     }
 
     public void requestClose() {
+        if (closing) {
+            return;
+        }
+        closingStartProgress = getAnimationProgress();
+        closingAt = Util.getMillis();
         closing = true;
     }
 
