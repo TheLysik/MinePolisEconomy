@@ -173,7 +173,11 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
             if (error != null || result == null) {
                 if (error != null) plugin.getLogger().log(Level.WARNING, "Contract action failed: " + request.action(), error);
                 sendContractResult(player, "FAILED", request.contractId());
-            } else sendContractResult(player, result.status().name(), request.contractId());
+            } else {
+                sendContractResult(player, result.status().name(), request.contractId());
+                if (result.successful() && result.contract() != null)
+                    notifyContractParticipants(player, request.action(), result.contract());
+            }
             int refreshFilter = switch (request.action()) {
                 case "ACCEPT" -> 0;
                 case "SUBMIT" -> 2;
@@ -182,6 +186,30 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
             };
             handleContractsList(player, refreshFilter, service);
         }));
+    }
+
+
+    private void notifyContractParticipants(Player actor, String action, EconomyContract contract) {
+        Player creator = plugin.getServer().getPlayer(contract.creatorId());
+        Player worker = contract.workerId() == null ? null : plugin.getServer().getPlayer(contract.workerId());
+        switch (action) {
+            case "ACCEPT" -> {
+                if (creator != null) creator.sendMessage("§aИгрок " + actor.getName()
+                        + " принял вашу заявку «" + contract.title() + "».");
+            }
+            case "SUBMIT" -> {
+                if (creator != null) creator.sendMessage("§eИгрок " + actor.getName()
+                        + " отметил работу «" + contract.title()
+                        + "» выполненной. Подтвердите её в разделе «Контракты».");
+            }
+            case "COMPLETE" -> {
+                if (worker != null) worker.sendMessage("§aЗаказчик подтвердил выполнение «"
+                        + contract.title() + "». Вам начислено " + contract.reward().stripTrailingZeros().toPlainString()
+                        + " Арконов.");
+            }
+            case "CANCEL" -> actor.sendMessage("§eЗаявка отменена. Зарезервированные Арконы возвращены.");
+            default -> { }
+        }
     }
 
     private void sendContractResult(Player player, String status, UUID contractId) {
