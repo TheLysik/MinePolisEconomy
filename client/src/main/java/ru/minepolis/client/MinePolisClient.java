@@ -13,6 +13,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import org.lwjgl.glfw.GLFW;
 import ru.minepolis.client.gui.EconomyScreen;
+import ru.minepolis.client.gui.CosmeticsScreen;
+import ru.minepolis.client.network.CosmeticsClientState;
 import ru.minepolis.client.network.EconomyClientNetwork;
 import ru.minepolis.client.network.EconomyClientState;
 import ru.minepolis.client.network.EconomyRequestPayload;
@@ -28,6 +30,12 @@ public final class MinePolisClient {
             "key.minepolis.open_menu",
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_M,
+            "key.categories.misc"
+    );
+    private static final KeyMapping OPEN_COSMETICS = new KeyMapping(
+            "key.minepolis.open_cosmetics",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_K,
             "key.categories.misc"
     );
 
@@ -54,10 +62,12 @@ public final class MinePolisClient {
 
     private void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         EconomyClientState.reset();
+        CosmeticsClientState.reset();
     }
 
     private void registerKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(OPEN_ECONOMY);
+        event.register(OPEN_COSMETICS);
     }
 
     private void onClientTick(ClientTickEvent.Post event) {
@@ -69,6 +79,9 @@ public final class MinePolisClient {
             } else if (minecraft.screen instanceof EconomyScreen screen) {
                 screen.requestClose();
             }
+        }
+        while (OPEN_COSMETICS.consumeClick()) {
+            if (minecraft.screen == null) minecraft.setScreen(new CosmeticsScreen());
         }
     }
 }
