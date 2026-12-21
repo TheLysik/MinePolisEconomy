@@ -1,0 +1,14 @@
+# MinePolisEconomy server configuration
+# The Paper plugin is authoritative for all balances and transactions.
+
+currency:
+  # Display name of the server currency.
+  name: "MinePolis Coin"
+  # Short symbol displayed next to amounts.
+  symbol: "$"
+
+economy:
+  # Balance assigned to a player when their account is first created.
+  starting-balance: 100.00
+  # Supported range: 0-4.
+  decimal-places: 2
