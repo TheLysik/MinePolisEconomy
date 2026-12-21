@@ -52,6 +52,8 @@ public final class EconomyScreen extends Screen {
     private int top;
     private int activeSection;
     private final float[] hoverProgress = new float[SECTIONS.size()];
+    private float animationProgress;
+    private boolean closing;
 
     public EconomyScreen() {
         super(Component.literal("MinePolis"));
@@ -76,8 +78,13 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Use a crisp dim overlay instead of Minecraft's blurred screen background.
-        graphics.fill(0, 0, width, height, 0xFF080808);
+
+        float eased = 1.0F - (1.0F - animationProgress) * (1.0F - animationProgress);
+        float scale = 0.94F + 0.06F * eased;
+        graphics.pose().pushPose();
+        graphics.pose().translate(width / 2.0, height / 2.0, 0.0);
+        graphics.pose().scale(scale, scale, 1.0F);
+        graphics.pose().translate(-width / 2.0, -height / 2.0, 0.0);
 
         int right = left + panelWidth;
         int bottom = top + panelHeight;
@@ -113,12 +120,12 @@ public final class EconomyScreen extends Screen {
         }
 
         graphics.fill(left, bottom - 30, right, bottom, 0xFF030303);
-        graphics.drawString(font, "M  —  ОТКРЫТЬ / ЗАКРЫТЬ",
+        graphics.drawString(font, "M  —  ЗАКРЫТЬ",
                 left + 18, bottom - 18, MUTED_COLOR);
-        graphics.drawString(font, "СЕРВЕР ЯВЛЯЕТСЯ ИСТОЧНИКОМ ДАННЫХ",
-                Math.max(contentX, right - 270), bottom - 18, MUTED_COLOR);
 
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.render(graphics, width / 2.0 + (mouseX - width / 2.0) / scale,
+                height / 2.0 + (mouseY - height / 2.0) / scale, partialTick);
+        graphics.pose().popPose();
     }
 
     private void renderNavigation(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -167,8 +174,6 @@ public final class EconomyScreen extends Screen {
                         EconomyClientState.currencySymbol() + "  "
                                 + CurrencyFormatter.formatName(balance, EconomyClientState.currencyName()),
                         x + 18, y + 66, ACCENT_COLOR);
-                graphics.drawString(font, "Данные синхронизированы с сервером Paper",
-                        x + 18, y + 99, MUTED_COLOR);
             }
             case LOADING -> {
                 graphics.drawString(font, "Загрузка баланса...",
@@ -186,14 +191,6 @@ public final class EconomyScreen extends Screen {
                     x + 18, y + 44, MUTED_COLOR);
         }
 
-        int infoY = cardBottom + 18;
-        if (infoY + 54 < top + panelHeight - 42) {
-            graphics.drawString(font, "ВАШ АККАУНТ", x + 2, infoY, MUTED_COLOR);
-            graphics.drawString(font, "Баланс хранится на сервере и обновляется после операций.",
-                    x + 2, infoY + 18, TEXT_COLOR);
-            graphics.drawString(font, "Клиент не может самостоятельно начислять или списывать средства.",
-                    x + 2, infoY + 36, MUTED_COLOR);
-        }
     }
 
     private void renderSectionPlaceholder(
@@ -201,12 +198,10 @@ public final class EconomyScreen extends Screen {
         int cardBottom = Math.min(y + 126, bottom - 48);
         graphics.fill(x, y, right, cardBottom, 0xFF050505);
         drawBorder(graphics, x, y, right, cardBottom, 0xFF626A75);
-        graphics.drawString(font, "РАЗДЕЛ СОХРАНЁН В НАВИГАЦИИ",
+        graphics.drawString(font, "СКОРО",
                 x + 18, y + 20, ACCENT_COLOR);
-        graphics.drawString(font, "Функциональность будет подключена к серверным данным.",
+        graphics.drawString(font, "Этот раздел готовится к запуску.",
                 x + 18, y + 47, TEXT_COLOR);
-        graphics.drawString(font, "Пока здесь нет фиктивных балансов, предметов или маршрутов.",
-                x + 18, y + 72, MUTED_COLOR);
 
         if (activeSection == 7) {
             graphics.drawString(font, "СХЕМА МЕТРО",
@@ -248,6 +243,10 @@ public final class EconomyScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
+            float eased = 1.0F - (1.0F - animationProgress) * (1.0F - animationProgress);
+            float scale = 0.94F + 0.06F * eased;
+            mouseX = width / 2.0 + (mouseX - width / 2.0) / scale;
+            mouseY = height / 2.0 + (mouseY - height / 2.0) / scale;
             int right = left + panelWidth;
             if (mouseY >= top + 14 && mouseY < top + 36) {
                 if (mouseX >= right - 66 && mouseX < right - 44) {
@@ -274,6 +273,38 @@ public final class EconomyScreen extends Screen {
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (closing) {
+            animationProgress = Math.max(0.0F, animationProgress - 0.14F);
+            if (animationProgress <= 0.0F) {
+                net.minecraft.client.Minecraft.getInstance().setScreen(null);
+            }
+        } else {
+            animationProgress = Math.min(1.0F, animationProgress + 0.14F);
+        }
+    }
+
+    public void requestClose() {
+        closing = true;
+    }
+
+    @Override
+    public void onClose() {
+        requestClose();
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_M
+                || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+            requestClose();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
