@@ -6,6 +6,12 @@ dependencies {
     // from plugin.yml when the plugin is loaded.
     compileOnly 'com.zaxxer:HikariCP:6.2.1'
     compileOnly 'com.mysql:mysql-connector-j:9.1.0'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
 }
 
 tasks.named('jar') {
