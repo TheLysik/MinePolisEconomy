@@ -928,17 +928,22 @@ public final class EconomyScreen extends Screen {
                     if (row >= 0 && row < 2 && col >= 0 && col < 4) {
                         int[] targets = {2, 7, 3, 1, 4, 5, 6, 8};
                         activeSection = targets[row * 4 + col];
-                            if (activeSection == 1) {
-                                EconomyClientNetwork.requestPlayers();
-                                selectedPlayerIndex = -1;
-                                playerScroll = 0;
-                                transferConfirm = false;
-                            } else if (activeSection == 2) {
-                                EconomyClientNetwork.requestBankBalance();
-                            } else {
-                                EconomyClientNetwork.requestHistory(0);
-                            }
-                            return true;
+                        if (activeSection == 1) {
+                            EconomyClientNetwork.requestPlayers();
+                            selectedPlayerIndex = -1;
+                            playerScroll = 0;
+                            transferConfirm = false;
+                        } else if (activeSection == 2) {
+                            EconomyClientNetwork.requestBankBalance();
+                        } else if (activeSection == 3) {
+                            contractFilter = 0;
+                            contractCreateMode = false;
+                            contractInputFocus = -1;
+                            EconomyClientNetwork.requestContracts(0);
+                        } else if (activeSection == 8) {
+                            EconomyClientNetwork.requestHistory(0);
+                        }
+                        return true;
                         }
                     }
                 }
