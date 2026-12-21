@@ -4,30 +4,48 @@ A modular economy ecosystem for MinePolis.
 
 ## Modules
 
-- `server` — Paper 1.21.1 server plugin. Owns all authoritative game and economy data.
-- `client` — NeoForge 1.21.1 client mod. Provides the client UI and cosmetic rendering.
-- `common` — shared protocol and data contracts. Contains no platform-specific code.
+- `server` — Paper 1.21.1 plugin. Owns all authoritative economy data and operations.
+- `client` — NeoForge 1.21.1 mod. Renders the economy GUI, opened with **M**.
+- `common` — platform-independent protocol and data contracts shared by both modules.
 
 ## Requirements
 
 - Java 21
 - Gradle 8.10.2 (CI installs this automatically)
 - Paper 1.21.1
-- NeoForge 21.1.x
-- MySQL 8.0+ (planned; database integration will be added in a later step)
+- NeoForge 21.1.172 for Minecraft 1.21.1
+- MySQL 8.0+
 
 ## Build
 
 ```bash
-gradle build
+gradle test build
 ```
 
-Artifacts are generated under each module's `build/libs` directory.
+Artifacts are generated under each module's `build/libs` directory. GitHub Actions also publishes the server and client JAR files for successful builds.
 
-## Current status
+## Current implementation
 
-The initial project skeleton is being established. Economy, database, networking, contracts, banking, property income, cosmetics and metro features will be implemented incrementally.
+- MySQL account storage using `DECIMAL(19,4)`.
+- Asynchronous account initialization and player account creation.
+- Centered client economy window with navigation for the planned economy sections.
+- Paper-to-NeoForge plugin-message protocol.
+- The GUI requests the player's balance from Paper; the server reads it from the account service and sends the authoritative value back.
+- Shared binary protocol validation and automated round-trip tests.
 
-## Architecture rule
+## Planned economy sections
 
-The server is authoritative. The client must never decide balances, prices, rewards, permissions or transaction outcomes.
+- Balance and transfers
+- Bank
+- Player contracts
+- Real estate
+- Accessories shop and collection
+- Live metro map
+- Transaction history
+
+## Architecture and security rules
+
+- Paper is authoritative for balances, prices, rewards, permissions and transaction outcomes.
+- The NeoForge client is presentation-only and cannot directly change account data.
+- Database work must not block the Paper main thread.
+- Client requests are validated on the server and identify the player through the authenticated connection, never through a client-supplied UUID.
