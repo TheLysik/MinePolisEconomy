@@ -1,0 +1,12 @@
+name: MinePolisEconomy
+version: 0.1.0-SNAPSHOT
+main: ru.minepolis.economy.MinePolisEconomy
+api-version: '1.21'
+author: MinePolis
+description: Server-side economy foundation for MinePolis.
+
+commands:
+  minepolis:
+    description: Opens the MinePolis economy interface.
+    usage: /minepolis
+    aliases: [mp]
