@@ -1,0 +1,240 @@
+package ru.minepolis.economy.account;
+
+import com.zaxxer.hikari.HikariDataSource;
+
+import javax.sql.DataSource;
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
+
+/**
+ * MySQL-backed account repository.
+ *
+ * All JDBC work is dispatched to the supplied executor. Balance mutations use
+ * conditional SQL updates, so concurrent withdrawals cannot overdraw an
+ * account even when they originate from different server threads.
+ */
+public final class MySqlAccountRepository implements AccountRepository, AutoCloseable {
+
+    private static final String TABLE_NAME = "minepolis_accounts";
+
+    private final DataSource dataSource;
+    private final Executor databaseExecutor;
+    private final HikariDataSource ownedDataSource;
+
+    /**
+     * Creates a repository using a caller-managed data source.
+     */
+    public MySqlAccountRepository(DataSource dataSource, Executor databaseExecutor) {
+        this(dataSource, databaseExecutor, null);
+    }
+
+    /**
+     * Creates a repository that also owns and closes the supplied Hikari pool.
+     */
+    public MySqlAccountRepository(
+            HikariDataSource dataSource,
+            Executor databaseExecutor,
+            boolean ownsDataSource
+    ) {
+        this(dataSource, databaseExecutor, ownsDataSource ? dataSource : null);
+    }
+
+    private MySqlAccountRepository(
+            DataSource dataSource,
+            Executor databaseExecutor,
+            HikariDataSource ownedDataSource
+    ) {
+        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        this.databaseExecutor = Objects.requireNonNull(databaseExecutor, "databaseExecutor");
+        this.ownedDataSource = ownedDataSource;
+    }
+
+    /**
+     * Creates the account table if it does not already exist.
+     */
+    public CompletionStage<Void> initializeSchema() {
+        return CompletableFuture.runAsync(() -> {
+            String sql = """
+                    CREATE TABLE IF NOT EXISTS %s (
+                        player_uuid CHAR(36) NOT NULL,
+                        balance DECIMAL(19, 4) NOT NULL DEFAULT 0.0000,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                            ON UPDATE CURRENT_TIMESTAMP,
+                        PRIMARY KEY (player_uuid),
+                        CONSTRAINT chk_minepolis_balance_non_negative CHECK (balance >= 0)
+                    ) ENGINE=InnoDB
+                    """.formatted(TABLE_NAME);
+
+            try (Connection connection = dataSource.getConnection();
+                 Statement statement = connection.createStatement()) {
+                statement.execute(sql);
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException("Could not initialize the accounts table.", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    @Override
+    public CompletionStage<Optional<EconomyAccount>> findByPlayerId(UUID playerId) {
+        Objects.requireNonNull(playerId, "playerId");
+
+        return CompletableFuture.supplyAsync(() -> {
+            String sql = "SELECT player_uuid, balance FROM " + TABLE_NAME + " WHERE player_uuid = ?";
+
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, playerId.toString());
+
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    if (!resultSet.next()) {
+                        return Optional.empty();
+                    }
+                    return Optional.of(mapAccount(resultSet));
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException("Could not load account " + playerId + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    @Override
+    public CompletionStage<EconomyAccount> createIfAbsent(UUID playerId, BigDecimal startingBalance) {
+        Objects.requireNonNull(playerId, "playerId");
+        requireNonNegative(startingBalance, "startingBalance");
+
+        return CompletableFuture.supplyAsync(() -> {
+            String insertSql = """
+                    INSERT INTO %s (player_uuid, balance)
+                    VALUES (?, ?)
+                    ON DUPLICATE KEY UPDATE player_uuid = VALUES(player_uuid)
+                    """.formatted(TABLE_NAME);
+            String selectSql = "SELECT player_uuid, balance FROM " + TABLE_NAME + " WHERE player_uuid = ?";
+
+            try (Connection connection = dataSource.getConnection()) {
+                try (PreparedStatement insert = connection.prepareStatement(insertSql)) {
+                    insert.setString(1, playerId.toString());
+                    insert.setBigDecimal(2, startingBalance);
+                    insert.executeUpdate();
+                }
+
+                try (PreparedStatement select = connection.prepareStatement(selectSql)) {
+                    select.setString(1, playerId.toString());
+                    try (ResultSet resultSet = select.executeQuery()) {
+                        if (!resultSet.next()) {
+                            throw new SQLException("Account was not available after insert.");
+                        }
+                        return mapAccount(resultSet);
+                    }
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException("Could not create or load account " + playerId + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    @Override
+    public CompletionStage<AccountOperationResult> deposit(UUID playerId, BigDecimal amount) {
+        return updateBalance(playerId, amount, true);
+    }
+
+    @Override
+    public CompletionStage<AccountOperationResult> withdraw(UUID playerId, BigDecimal amount) {
+        return updateBalance(playerId, amount, false);
+    }
+
+    private CompletionStage<AccountOperationResult> updateBalance(
+            UUID playerId,
+            BigDecimal amount,
+            boolean deposit
+    ) {
+        Objects.requireNonNull(playerId, "playerId");
+        requirePositive(amount, "amount");
+
+        return CompletableFuture.supplyAsync(() -> {
+            String updateSql = deposit
+                    ? "UPDATE " + TABLE_NAME + " SET balance = balance + ? WHERE player_uuid = ?"
+                    : "UPDATE " + TABLE_NAME + " SET balance = balance - ? WHERE player_uuid = ? AND balance >= ?";
+            String selectSql = "SELECT player_uuid, balance FROM " + TABLE_NAME + " WHERE player_uuid = ?";
+
+            try (Connection connection = dataSource.getConnection()) {
+                int updatedRows;
+                try (PreparedStatement update = connection.prepareStatement(updateSql)) {
+                    update.setBigDecimal(1, amount);
+                    update.setString(2, playerId.toString());
+                    if (!deposit) {
+                        update.setBigDecimal(3, amount);
+                    }
+                    updatedRows = update.executeUpdate();
+                }
+
+                try (PreparedStatement select = connection.prepareStatement(selectSql)) {
+                    select.setString(1, playerId.toString());
+                    try (ResultSet resultSet = select.executeQuery()) {
+                        if (!resultSet.next()) {
+                            return new AccountOperationResult(
+                                    AccountOperationResult.Status.ACCOUNT_NOT_FOUND, null);
+                        }
+
+                        EconomyAccount account = mapAccount(resultSet);
+                        if (updatedRows == 0 && !deposit) {
+                            return new AccountOperationResult(
+                                    AccountOperationResult.Status.INSUFFICIENT_FUNDS, account);
+                        }
+                        return new AccountOperationResult(AccountOperationResult.Status.SUCCESS, account);
+                    }
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException(
+                        "Could not " + (deposit ? "deposit to" : "withdraw from")
+                                + " account " + playerId + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    private static EconomyAccount mapAccount(ResultSet resultSet) throws SQLException {
+        return new EconomyAccount(
+                UUID.fromString(resultSet.getString("player_uuid")),
+                resultSet.getBigDecimal("balance")
+        );
+    }
+
+    private static void requirePositive(BigDecimal amount, String name) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException(name + " must be greater than zero.");
+        }
+    }
+
+    private static void requireNonNegative(BigDecimal amount, String name) {
+        if (amount == null || amount.signum() < 0) {
+            throw new IllegalArgumentException(name + " cannot be null or negative.");
+        }
+    }
+
+    @Override
+    public void close() {
+        if (ownedDataSource != null) {
+            ownedDataSource.close();
+        }
+    }
+
+    /**
+     * Unchecked wrapper for database failures. Business rejections remain
+     * represented by AccountOperationResult.
+     */
+    public static final class AccountPersistenceException extends RuntimeException {
+        public AccountPersistenceException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+}
