@@ -7,6 +7,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import ru.minepolis.common.EconomyMessage;
 import ru.minepolis.common.EconomyProtocol;
+import ru.minepolis.common.CurrencyFormatter;
 import ru.minepolis.economy.EconomySettings;
 import ru.minepolis.economy.MinePolisEconomy;
 import ru.minepolis.economy.account.AccountService;
@@ -205,7 +206,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
             case "COMPLETE" -> {
                 if (worker != null) worker.sendMessage("§aЗаказчик подтвердил выполнение «"
                         + contract.title() + "». Вам начислено " + contract.reward().stripTrailingZeros().toPlainString()
-                        + " Арконов.");
+                        + " " + CurrencyFormatter.formatName(contract.reward(), "Арконы") + ".");
             }
             case "CANCEL" -> actor.sendMessage("§eЗаявка отменена. Зарезервированные Арконы возвращены.");
             default -> { }
