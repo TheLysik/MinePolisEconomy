@@ -848,6 +848,10 @@ public final class EconomyScreen extends Screen {
                 int index = (int) ((mouseY - navY) / NAV_ROW_HEIGHT);
                 if (index >= 0 && index < SECTIONS.size()
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
+                    if (index == 5 || index == 6) {
+                        Minecraft.getInstance().setScreen(new CosmeticsScreen());
+                        return true;
+                    }
                     if (activeSection == 2 && index != 2) bankAmountFocused = false;
                     activeSection = index;
                     if (activeSection == 8) EconomyClientNetwork.requestHistory(0);
