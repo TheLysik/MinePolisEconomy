@@ -8,6 +8,10 @@ import java.util.Objects;
 public sealed interface EconomyMessage permits
         EconomyMessage.RequestBalance,
         EconomyMessage.RequestHistory,
+        EconomyMessage.RequestPlayers,
+        EconomyMessage.PlayersResponse,
+        EconomyMessage.RequestTransfer,
+        EconomyMessage.TransferResponse,
         EconomyMessage.BalanceResponse,
         EconomyMessage.HistoryResponse,
         EconomyMessage.ErrorResponse {
@@ -17,6 +21,42 @@ public sealed interface EconomyMessage permits
     record RequestHistory(int page) implements EconomyMessage {
         public RequestHistory {
             if (page < 0 || page > 10_000) throw new IllegalArgumentException("Invalid history page.");
+        }
+    }
+
+    record RequestPlayers() implements EconomyMessage { }
+
+    record PlayerEntry(UUID playerId, String name) {
+        public PlayerEntry {
+            Objects.requireNonNull(playerId, "playerId");
+            requireText(name, 48, "player name");
+        }
+    }
+
+    record PlayersResponse(List<PlayerEntry> players) implements EconomyMessage {
+        public PlayersResponse {
+            players = List.copyOf(Objects.requireNonNull(players, "players"));
+            if (players.size() > 50) throw new IllegalArgumentException("Too many online players.");
+        }
+    }
+
+    record RequestTransfer(UUID recipientId, String amount) implements EconomyMessage {
+        public RequestTransfer {
+            Objects.requireNonNull(recipientId, "recipientId");
+            requireText(amount, 32, "amount");
+            try {
+                if (new BigDecimal(amount).signum() <= 0) throw new IllegalArgumentException("Amount must be positive.");
+            } catch (NumberFormatException exception) {
+                throw new IllegalArgumentException("Invalid transfer amount.", exception);
+            }
+        }
+    }
+
+    record TransferResponse(String status, String recipientName, String amount) implements EconomyMessage {
+        public TransferResponse {
+            requireText(status, 32, "status");
+            requireText(recipientName, 48, "recipientName");
+            requireText(amount, 32, "amount");
         }
     }
 

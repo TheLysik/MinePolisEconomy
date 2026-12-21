@@ -5,34 +5,58 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import ru.minepolis.common.EconomyMessage;
 import ru.minepolis.common.EconomyProtocol;
 
+import java.util.UUID;
+
 public final class EconomyClientNetwork {
     private EconomyClientNetwork() { }
 
     public static void requestBalance() {
         if (Minecraft.getInstance().getConnection() == null) {
-            EconomyClientState.setError("not_connected");
-            return;
+            EconomyClientState.setError("not_connected"); return;
         }
         EconomyClientState.setLoading();
-        send(new EconomyMessage.RequestBalance(), false);
+        send(new EconomyMessage.RequestBalance(), 0);
     }
 
     public static void requestHistory(int page) {
         if (Minecraft.getInstance().getConnection() == null) {
-            EconomyClientState.setHistoryError("not_connected");
-            return;
+            EconomyClientState.setHistoryError("not_connected"); return;
         }
         if (page < 0 || page > 10_000) return;
         EconomyClientState.setHistoryLoading(page);
-        send(new EconomyMessage.RequestHistory(page), true);
+        send(new EconomyMessage.RequestHistory(page), 1);
     }
 
-    private static void send(EconomyMessage message, boolean history) {
+    public static void requestPlayers() {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setPlayersError(); return;
+        }
+        EconomyClientState.setPlayersLoading();
+        send(new EconomyMessage.RequestPlayers(), 2);
+    }
+
+    public static void transfer(UUID recipientId, String amount) {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setTransferError("not_connected"); return;
+        }
+        try {
+            EconomyClientState.setTransferPending();
+            send(new EconomyMessage.RequestTransfer(recipientId, amount), 3);
+        } catch (IllegalArgumentException exception) {
+            EconomyClientState.setTransferError("invalid_amount");
+        }
+    }
+
+    private static void send(EconomyMessage message, int requestType) {
         try {
             PacketDistributor.sendToServer(new EconomyRequestPayload(EconomyProtocol.encode(message)));
         } catch (UnsupportedOperationException exception) {
-            if (history) EconomyClientState.setHistoryError("server_channel_unavailable");
-            else EconomyClientState.setError("server_channel_unavailable");
+            switch (requestType) {
+                case 1 -> EconomyClientState.setHistoryError("server_channel_unavailable");
+                case 2 -> EconomyClientState.setPlayersError();
+                case 3 -> EconomyClientState.setTransferError("server_channel_unavailable");
+                default -> EconomyClientState.setError("server_channel_unavailable");
+            }
         }
     }
 
@@ -42,6 +66,8 @@ public final class EconomyClientNetwork {
         catch (IllegalArgumentException exception) {
             EconomyClientState.setError("invalid_server_response");
             EconomyClientState.setHistoryError("invalid_server_response");
+            EconomyClientState.setPlayersError();
+            EconomyClientState.setTransferError("invalid_server_response");
             return;
         }
         if (message instanceof EconomyMessage.BalanceResponse response) {
@@ -49,9 +75,17 @@ public final class EconomyClientNetwork {
                     response.currencySymbol(), response.decimalPlaces());
         } else if (message instanceof EconomyMessage.HistoryResponse response) {
             EconomyClientState.setHistory(response.entries(), response.page(), response.hasNext());
+        } else if (message instanceof EconomyMessage.PlayersResponse response) {
+            EconomyClientState.setOnlinePlayers(response.players());
+        } else if (message instanceof EconomyMessage.TransferResponse response) {
+            EconomyClientState.setTransferResult(response.status(), response.recipientName(), response.amount());
         } else if (message instanceof EconomyMessage.ErrorResponse response) {
             if (EconomyClientState.historyStatus() == EconomyClientState.HistoryStatus.LOADING)
                 EconomyClientState.setHistoryError(response.code());
+            else if (EconomyClientState.playersStatus() == EconomyClientState.PlayersStatus.LOADING)
+                EconomyClientState.setPlayersError();
+            else if (EconomyClientState.transferStatus() == EconomyClientState.TransferStatus.PENDING)
+                EconomyClientState.setTransferError(response.code());
             else EconomyClientState.setError(response.code());
         }
     }

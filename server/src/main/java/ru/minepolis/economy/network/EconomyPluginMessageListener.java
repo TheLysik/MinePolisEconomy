@@ -12,6 +12,9 @@ import ru.minepolis.economy.MinePolisEconomy;
 import ru.minepolis.economy.account.AccountService;
 import ru.minepolis.economy.account.EconomyAccount;
 import ru.minepolis.economy.account.EconomyTransaction;
+import ru.minepolis.economy.account.TransferOperationResult;
+
+import java.math.BigDecimal;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,7 +43,9 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
             return;
         }
         if (!(decoded instanceof EconomyMessage.RequestBalance)
-                && !(decoded instanceof EconomyMessage.RequestHistory)) return;
+                && !(decoded instanceof EconomyMessage.RequestHistory)
+                && !(decoded instanceof EconomyMessage.RequestPlayers)
+                && !(decoded instanceof EconomyMessage.RequestTransfer)) return;
 
         UUID playerId = player.getUniqueId();
         long now = System.nanoTime();
@@ -65,6 +70,10 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                     sendError(player, "account_unavailable");
                 } else sendBalance(player, account);
             });
+        } else if (decoded instanceof EconomyMessage.RequestPlayers) {
+            sendOnlinePlayers(player);
+        } else if (decoded instanceof EconomyMessage.RequestTransfer request) {
+            handleTransfer(player, request, service);
         } else if (decoded instanceof EconomyMessage.RequestHistory request) {
             int page = request.page();
             int offset;
@@ -81,6 +90,48 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 sendHistory(player, page, hasNext, pageEntries);
             });
         }
+    }
+
+    private void sendOnlinePlayers(Player requester) {
+        List<EconomyMessage.PlayerEntry> players = plugin.getServer().getOnlinePlayers().stream()
+                .filter(online -> !online.getUniqueId().equals(requester.getUniqueId()))
+                .limit(50)
+                .map(online -> new EconomyMessage.PlayerEntry(online.getUniqueId(), online.getName()))
+                .toList();
+        sendResponse(requester, EconomyProtocol.encode(new EconomyMessage.PlayersResponse(players)));
+    }
+
+    private void handleTransfer(Player sender, EconomyMessage.RequestTransfer request, AccountService service) {
+        Player recipient = plugin.getServer().getPlayer(request.recipientId());
+        if (recipient == null || !recipient.isOnline()) {
+            sendTransferResult(sender, "RECIPIENT_OFFLINE", "Игрок не в сети", request.amount());
+            return;
+        }
+        final BigDecimal amount;
+        try { amount = new BigDecimal(request.amount()); }
+        catch (NumberFormatException exception) {
+            sendTransferResult(sender, "INVALID_AMOUNT", recipient.getName(), request.amount());
+            return;
+        }
+        UUID senderId = sender.getUniqueId();
+        UUID recipientId = recipient.getUniqueId();
+        service.getOrCreateAccount(senderId)
+                .thenCompose(ignored -> service.getOrCreateAccount(recipientId))
+                .thenCompose(ignored -> service.transfer(senderId, recipientId, amount))
+                .whenComplete((result, error) -> runOnMainThread(() -> {
+                    if (error != null || result == null) {
+                        if (error != null) plugin.getLogger().log(Level.WARNING,
+                                "GUI transfer failed for " + senderId + " -> " + recipientId, error);
+                        sendTransferResult(sender, "FAILED", recipient.getName(), request.amount());
+                        return;
+                    }
+                    sendTransferResult(sender, result.status().name(), recipient.getName(), request.amount());
+                }));
+    }
+
+    private void sendTransferResult(Player player, String status, String recipientName, String amount) {
+        sendResponse(player, EconomyProtocol.encode(
+                new EconomyMessage.TransferResponse(status, recipientName, amount)));
     }
 
     public void publishBalance(EconomyAccount account) {

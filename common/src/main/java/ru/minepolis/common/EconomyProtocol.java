@@ -20,6 +20,10 @@ public final class EconomyProtocol {
     private static final int ERROR_RESPONSE = 3;
     private static final int REQUEST_HISTORY = 4;
     private static final int HISTORY_RESPONSE = 5;
+    private static final int REQUEST_PLAYERS = 6;
+    private static final int PLAYERS_RESPONSE = 7;
+    private static final int REQUEST_TRANSFER = 8;
+    private static final int TRANSFER_RESPONSE = 9;
 
     private EconomyProtocol() { }
 
@@ -43,6 +47,24 @@ public final class EconomyProtocol {
                 } else if (message instanceof EconomyMessage.RequestHistory request) {
                     out.writeByte(REQUEST_HISTORY);
                     out.writeInt(request.page());
+                } else if (message instanceof EconomyMessage.RequestPlayers) {
+                    out.writeByte(REQUEST_PLAYERS);
+                } else if (message instanceof EconomyMessage.PlayersResponse response) {
+                    out.writeByte(PLAYERS_RESPONSE);
+                    out.writeByte(response.players().size());
+                    for (EconomyMessage.PlayerEntry player : response.players()) {
+                        writeUuid(out, player.playerId());
+                        writeString(out, player.name(), 48);
+                    }
+                } else if (message instanceof EconomyMessage.RequestTransfer request) {
+                    out.writeByte(REQUEST_TRANSFER);
+                    writeUuid(out, request.recipientId());
+                    writeString(out, request.amount(), 32);
+                } else if (message instanceof EconomyMessage.TransferResponse response) {
+                    out.writeByte(TRANSFER_RESPONSE);
+                    writeString(out, response.status(), 32);
+                    writeString(out, response.recipientName(), 48);
+                    writeString(out, response.amount(), 32);
                 } else if (message instanceof EconomyMessage.HistoryResponse response) {
                     out.writeByte(HISTORY_RESPONSE);
                     out.writeInt(response.page());
@@ -80,6 +102,19 @@ public final class EconomyProtocol {
                         parseDecimal(readString(in, 32)), readString(in, 48), readString(in, 12), in.readUnsignedByte());
                 case ERROR_RESPONSE -> new EconomyMessage.ErrorResponse(readString(in, 64));
                 case REQUEST_HISTORY -> new EconomyMessage.RequestHistory(in.readInt());
+                case REQUEST_PLAYERS -> new EconomyMessage.RequestPlayers();
+                case PLAYERS_RESPONSE -> {
+                    int count = in.readUnsignedByte();
+                    if (count > 50) throw new IllegalArgumentException("Too many online players.");
+                    ArrayList<EconomyMessage.PlayerEntry> players = new ArrayList<>(count);
+                    for (int i = 0; i < count; i++) players.add(new EconomyMessage.PlayerEntry(
+                            readUuid(in), readString(in, 48)));
+                    yield new EconomyMessage.PlayersResponse(players);
+                }
+                case REQUEST_TRANSFER -> new EconomyMessage.RequestTransfer(
+                        readUuid(in), readString(in, 32));
+                case TRANSFER_RESPONSE -> new EconomyMessage.TransferResponse(
+                        readString(in, 32), readString(in, 48), readString(in, 32));
                 case HISTORY_RESPONSE -> {
                     int page = in.readInt();
                     boolean hasNext = in.readBoolean();
@@ -100,6 +135,15 @@ public final class EconomyProtocol {
         } catch (IOException exception) {
             throw new IllegalArgumentException("Malformed economy message.", exception);
         }
+    }
+
+    private static void writeUuid(DataOutputStream out, java.util.UUID value) throws IOException {
+        out.writeLong(value.getMostSignificantBits());
+        out.writeLong(value.getLeastSignificantBits());
+    }
+
+    private static java.util.UUID readUuid(DataInputStream in) throws IOException {
+        return new java.util.UUID(in.readLong(), in.readLong());
     }
 
     private static BigDecimal parseDecimal(String value) {

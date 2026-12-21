@@ -17,6 +17,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import ru.minepolis.common.EconomyMessage;
+import net.minecraft.client.Minecraft;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * Main MinePolis window. Navigation is deliberately independent from the
@@ -67,6 +69,11 @@ public final class EconomyScreen extends Screen {
     private long closingAt;
     private float closingStartProgress;
     private boolean closing;
+    private int selectedPlayerIndex = -1;
+    private int playerScroll;
+    private String transferAmount = "";
+    private boolean transferAmountFocused;
+    private boolean transferConfirm;
 
     public EconomyScreen() {
         super(Component.literal("MinePolis"));
@@ -133,6 +140,8 @@ public final class EconomyScreen extends Screen {
             renderBalanceOverview(graphics, contentX, contentY + 46, contentRight);
         } else if (activeSection == 8) {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
+        } else if (activeSection == 1) {
+            renderTransfers(graphics, contentX, contentY + 46, contentRight, bottom);
         } else {
             renderSectionPlaceholder(graphics, contentX, contentY + 46, contentRight, bottom);
         }
@@ -266,6 +275,108 @@ public final class EconomyScreen extends Screen {
                 EconomyClientState.historyHasNext() ? TEXT_COLOR : 0xFF555555);
         graphics.drawCenteredString(font, "Страница " + (EconomyClientState.historyPage() + 1),
                 (x + right) / 2, controlsY + 5, MUTED_COLOR);
+    }
+
+    private void renderTransfers(GuiGraphics graphics, int x, int y, int right, int bottom) {
+        int cardBottom = bottom - 38;
+        graphics.fill(x, y, right, cardBottom, 0xFF050505);
+        drawBorder(graphics, x, y, right, cardBottom, 0xFF626A75);
+        graphics.drawString(font, "НОВЫЙ ПЕРЕВОД", x + 12, y + 9, TEXT_COLOR);
+
+        int listLeft = x + 10;
+        int listRight = x + 174;
+        int listTop = y + 31;
+        graphics.drawString(font, "ИГРОКИ ОНЛАЙН", listLeft + 2, listTop, MUTED_COLOR);
+        List<EconomyMessage.PlayerEntry> players = EconomyClientState.onlinePlayers();
+        if (EconomyClientState.playersStatus() == EconomyClientState.PlayersStatus.LOADING
+                || EconomyClientState.playersStatus() == EconomyClientState.PlayersStatus.IDLE) {
+            graphics.drawString(font, "Загрузка списка...", listLeft + 4, listTop + 28, MUTED_COLOR);
+        } else if (EconomyClientState.playersStatus() == EconomyClientState.PlayersStatus.ERROR) {
+            graphics.drawString(font, "Список недоступен", listLeft + 4, listTop + 28, 0xFFFF8585);
+        } else if (players.isEmpty()) {
+            graphics.drawString(font, "Нет игроков онлайн", listLeft + 4, listTop + 28, MUTED_COLOR);
+        } else {
+            int visible = Math.min(6, players.size() - playerScroll);
+            for (int i = 0; i < visible; i++) {
+                int index = playerScroll + i;
+                int rowY = listTop + 18 + i * 21;
+                boolean selected = index == selectedPlayerIndex;
+                if (selected) graphics.fill(listLeft, rowY - 3, listRight, rowY + 16, 0xFF171717);
+                graphics.drawString(font, players.get(index).name(), listLeft + 7, rowY + 2,
+                        selected ? 0xFF73B7FF : TEXT_COLOR);
+            }
+            graphics.drawString(font, (playerScroll + 1) + "–" + (playerScroll + visible)
+                    + " / " + players.size(), listLeft + 4, y + 177, MUTED_COLOR);
+            graphics.drawString(font, "‹", listRight - 35, y + 177,
+                    playerScroll > 0 ? TEXT_COLOR : 0xFF555555);
+            graphics.drawString(font, "›", listRight - 15, y + 177,
+                    playerScroll + 6 < players.size() ? TEXT_COLOR : 0xFF555555);
+        }
+
+        int formX = x + 190;
+        graphics.drawString(font, "ПОЛУЧАТЕЛЬ", formX, listTop, MUTED_COLOR);
+        String selectedName = selectedPlayerIndex >= 0 && selectedPlayerIndex < players.size()
+                ? players.get(selectedPlayerIndex).name() : "Не выбран";
+        graphics.drawString(font, font.plainSubstrByWidth(selectedName, right - formX - 16),
+                formX, listTop + 17, TEXT_COLOR);
+        graphics.drawString(font, "СУММА В АРКОНАХ", formX, y + 77, MUTED_COLOR);
+        int inputTop = y + 92;
+        drawBorder(graphics, formX, inputTop, right - 10, inputTop + 27,
+                transferAmountFocused ? 0xFF73B7FF : 0xFF626A75);
+        String amountText = transferAmount.isEmpty() ? "Например, 125.50" : transferAmount;
+        graphics.drawString(font, amountText, formX + 8, inputTop + 9,
+                transferAmount.isEmpty() ? 0xFF777E88 : TEXT_COLOR);
+        if (transferAmountFocused && (Util.getMillis() / 500L) % 2L == 0L) {
+            int cursorX = formX + 8 + font.width(transferAmount);
+            graphics.fill(cursorX, inputTop + 7, cursorX + 1, inputTop + 20, TEXT_COLOR);
+        }
+
+        int actionTop = y + 132;
+        if (transferConfirm) {
+            graphics.drawString(font, "Подтверди перевод:", formX, actionTop - 8, 0xFFFFC96B);
+            graphics.drawString(font, transferAmount + " ✦ → " + selectedName,
+                    formX, actionTop + 8, TEXT_COLOR);
+            drawBorder(graphics, formX, actionTop + 29, formX + 118, actionTop + 50, 0xFF65D6A0);
+            graphics.drawCenteredString(font, "Подтвердить", formX + 59, actionTop + 36, 0xFF65D6A0);
+            drawBorder(graphics, formX + 126, actionTop + 29, formX + 205, actionTop + 50, 0xFF777E88);
+            graphics.drawCenteredString(font, "Отмена", formX + 165, actionTop + 36, MUTED_COLOR);
+        } else {
+            drawBorder(graphics, formX, actionTop + 8, formX + 205, actionTop + 34, 0xFF626A75);
+            graphics.drawCenteredString(font, "Продолжить", formX + 102, actionTop + 17,
+                    selectedPlayerIndex >= 0 && validTransferAmount() ? 0xFF73B7FF : 0xFF666666);
+        }
+
+        switch (EconomyClientState.transferStatus()) {
+            case PENDING -> graphics.drawString(font, "Выполняем перевод...", formX, y + 195, MUTED_COLOR);
+            case SUCCESS -> graphics.drawString(font, "Перевод выполнен: " +
+                    EconomyClientState.transferRecipient(), formX, y + 195, 0xFF65D6A0);
+            case ERROR -> graphics.drawString(font, transferErrorText(EconomyClientState.transferCode()),
+                    formX, y + 195, 0xFFFF8585);
+            default -> { }
+        }
+    }
+
+    private boolean validTransferAmount() {
+        if (transferAmount.isBlank()) return false;
+        try {
+            BigDecimal amount = new BigDecimal(transferAmount);
+            return amount.signum() > 0 && amount.compareTo(new BigDecimal("999999999999999.9999")) <= 0
+                    && amount.stripTrailingZeros().scale() <= EconomyClientState.decimalPlaces();
+        } catch (NumberFormatException exception) {
+            return false;
+        }
+    }
+
+    private String transferErrorText(String code) {
+        if (code == null) return "Перевод не выполнен.";
+        return switch (code) {
+            case "INSUFFICIENT_FUNDS" -> "Недостаточно средств.";
+            case "SAME_ACCOUNT" -> "Нельзя перевести самому себе.";
+            case "INVALID_AMOUNT", "invalid_amount" -> "Проверь сумму перевода.";
+            case "RECIPIENT_OFFLINE" -> "Игрок больше не в сети.";
+            case "RECIPIENT_NOT_FOUND" -> "Аккаунт получателя не найден.";
+            default -> "Не удалось выполнить перевод.";
+        };
     }
 
     private void renderSectionPlaceholder(
@@ -415,6 +526,60 @@ public final class EconomyScreen extends Screen {
                 }
             }
 
+            if (activeSection == 1) {
+                int tx = left + SIDEBAR_WIDTH + 18;
+                int ty = top + 65 + 46;
+                int listLeft = tx + 10;
+                int listRight = tx + 174;
+                int listTop = ty + 31;
+                List<EconomyMessage.PlayerEntry> players = EconomyClientState.onlinePlayers();
+                if (mouseX >= listLeft && mouseX < listRight
+                        && mouseY >= listTop + 15 && mouseY < listTop + 144) {
+                    int row = (int) ((mouseY - (listTop + 15)) / 21);
+                    int index = playerScroll + row;
+                    if (index >= 0 && index < players.size() && row < 6) {
+                        selectedPlayerIndex = index;
+                        transferConfirm = false;
+                        EconomyClientState.resetTransfer();
+                        return true;
+                    }
+                }
+                if (mouseY >= ty + 168 && mouseY < ty + 194 && mouseX >= listRight - 42
+                        && mouseX < listRight) {
+                    if (mouseX < listRight - 20) playerScroll = Math.max(0, playerScroll - 1);
+                    else playerScroll = Math.min(Math.max(0, players.size() - 6), playerScroll + 1);
+                    return true;
+                }
+                int formX = tx + 190;
+                int inputTop = ty + 92;
+                if (mouseX >= formX && mouseX < tx + (right - left - 18) - 10
+                        && mouseY >= inputTop && mouseY < inputTop + 27) {
+                    transferAmountFocused = true;
+                    return true;
+                }
+                transferAmountFocused = false;
+                int actionTop = ty + 132;
+                if (transferConfirm && mouseY >= actionTop + 29 && mouseY < actionTop + 50) {
+                    if (mouseX >= formX && mouseX < formX + 118
+                            && selectedPlayerIndex >= 0 && selectedPlayerIndex < players.size()
+                            && validTransferAmount()) {
+                        EconomyClientNetwork.transfer(players.get(selectedPlayerIndex).playerId(), transferAmount);
+                        transferConfirm = false;
+                        return true;
+                    }
+                    if (mouseX >= formX + 126 && mouseX < formX + 205) {
+                        transferConfirm = false;
+                        return true;
+                    }
+                } else if (!transferConfirm && mouseY >= actionTop + 8 && mouseY < actionTop + 34
+                        && mouseX >= formX && mouseX < formX + 205
+                        && selectedPlayerIndex >= 0 && selectedPlayerIndex < players.size()
+                        && validTransferAmount()) {
+                    transferConfirm = true;
+                    return true;
+                }
+            }
+
             if (activeSection == 8) {
                 int historyX = left + SIDEBAR_WIDTH + 18;
                 int historyRight = right - 18;
@@ -443,6 +608,12 @@ public final class EconomyScreen extends Screen {
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
                     activeSection = index;
                     if (activeSection == 8) EconomyClientNetwork.requestHistory(0);
+                    if (activeSection == 1) {
+                        EconomyClientNetwork.requestPlayers();
+                        selectedPlayerIndex = -1;
+                        playerScroll = 0;
+                        transferConfirm = false;
+                    }
                     return true;
                 }
             }
@@ -473,6 +644,31 @@ public final class EconomyScreen extends Screen {
     }
 
     @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        if (activeSection == 1 && transferAmountFocused && !closing) {
+            if ((codePoint >= '0' && codePoint <= '9' || codePoint == '.' || codePoint == ',')
+                    && transferAmount.length() < 24) {
+                transferAmount += codePoint == ',' ? "." : Character.toString(codePoint);
+                transferConfirm = false;
+                EconomyClientState.resetTransfer();
+                return true;
+            }
+        }
+        return super.charTyped(codePoint, modifiers);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (activeSection == 1 && transferAmountFocused && !closing
+                && keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            if (!transferAmount.isEmpty()) transferAmount = transferAmount.substring(0, transferAmount.length() - 1);
+            transferConfirm = false;
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
     public void tick() {
         super.tick();
         if (closing && getAnimationProgress() <= 0.0F) {
@@ -496,8 +692,13 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_M
-                || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+        if (activeSection == 1 && transferAmountFocused && !closing
+                && keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            if (!transferAmount.isEmpty()) transferAmount = transferAmount.substring(0, transferAmount.length() - 1);
+            transferConfirm = false;
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_M || keyCode == GLFW.GLFW_KEY_ESCAPE) {
             requestClose();
             return true;
         }

@@ -5,6 +5,8 @@ import ru.minepolis.common.EconomyMessage;
 import ru.minepolis.common.EconomyProtocol;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -57,6 +59,31 @@ class EconomyProtocolTest {
     void rejectsHistoryPagesOutsideBounds() {
         assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RequestHistory(-1));
         assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RequestHistory(10_001));
+    }
+
+    @Test
+    void onlinePlayerListRoundTrips() {
+        EconomyMessage.PlayersResponse expected = new EconomyMessage.PlayersResponse(List.of(
+                new EconomyMessage.PlayerEntry(UUID.fromString("123e4567-e89b-12d3-a456-426614174000"), "PlayerOne")));
+        assertEquals(expected, EconomyProtocol.decode(EconomyProtocol.encode(expected)));
+    }
+
+    @Test
+    void transferRequestAndResponseRoundTrip() {
+        EconomyMessage.RequestTransfer request = new EconomyMessage.RequestTransfer(
+                UUID.fromString("123e4567-e89b-12d3-a456-426614174000"), "125.50");
+        assertEquals(request, EconomyProtocol.decode(EconomyProtocol.encode(request)));
+        EconomyMessage.TransferResponse response = new EconomyMessage.TransferResponse(
+                "SUCCESS", "PlayerTwo", "125.50");
+        assertEquals(response, EconomyProtocol.decode(EconomyProtocol.encode(response)));
+    }
+
+    @Test
+    void rejectsInvalidTransferAmount() {
+        assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RequestTransfer(
+                UUID.randomUUID(), "-1"));
+        assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RequestTransfer(
+                UUID.randomUUID(), "not-a-number"));
     }
 
     @Test
