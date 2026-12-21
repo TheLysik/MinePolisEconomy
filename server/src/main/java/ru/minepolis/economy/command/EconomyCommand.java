@@ -179,12 +179,12 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
             }
 
             if (result.successful()) {
-                sender.sendMessage("§aТы перевёл §f" + formatAmount(amount) + " §aигроку §f"
+                sender.sendMessage("§aТы перевёл §f" + formatMoney(amount) + " §aигроку §f"
                         + recipient.getName() + "§a. Остаток: §f"
                         + formatBalance(result.senderAccount().balance()) + " " + currencyName(result.senderAccount().balance()));
                 if (recipient.isOnline()) {
                     recipient.sendMessage("§aИгрок §f" + player.getName() + " §aперевёл тебе §f"
-                            + formatAmount(amount) + "§a. Баланс: §f"
+                            + formatMoney(amount) + "§a. Баланс: §f"
                             + formatBalance(result.recipientAccount().balance()) + " " + currencyName(result.recipientAccount().balance()));
                 }
                 return;
