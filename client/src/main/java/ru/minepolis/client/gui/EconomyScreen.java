@@ -984,6 +984,81 @@ public final class EconomyScreen extends Screen {
                 }
             }
 
+
+            if (activeSection == 3) {
+                int contractX = left + SIDEBAR_WIDTH + 18;
+                int contractY = top + 65 + 46;
+                int contractRight = right - 18;
+                if (contractCreateMode) {
+                    if (mouseX >= contractX + 8 && mouseX < contractRight - 8
+                            && mouseY >= contractY + 40 && mouseY < contractY + 63) {
+                        contractInputFocus = 0; return true;
+                    }
+                    if (mouseX >= contractX + 8 && mouseX < contractRight - 8
+                            && mouseY >= contractY + 75 && mouseY < contractY + 111) {
+                        contractInputFocus = 1; return true;
+                    }
+                    if (mouseX >= contractX + 8 && mouseX < contractX + 168
+                            && mouseY >= contractY + 124 && mouseY < contractY + 147) {
+                        contractInputFocus = 2; return true;
+                    }
+                    if (mouseY >= contractY + 166 && mouseY < contractY + 191) {
+                        if (mouseX >= contractX + 8 && mouseX < contractX + 140) {
+                            if (!contractTitle.isBlank() && !contractDescription.isBlank()
+                                    && !contractReward.isBlank()) {
+                                try {
+                                    if (new BigDecimal(contractReward).signum() > 0) {
+                                        contractFilter = 1;
+                                        contractCreateMode = false;
+                                        contractInputFocus = -1;
+                                        EconomyClientState.setContractsLoading(1);
+                                        EconomyClientNetwork.createContract(contractTitle, contractDescription, contractReward);
+                                    }
+                                } catch (NumberFormatException ignored) { }
+                            }
+                            return true;
+                        }
+                        if (mouseX >= contractX + 150 && mouseX < contractX + 240) {
+                            contractCreateMode = false; contractInputFocus = -1; return true;
+                        }
+                    }
+                    return true;
+                }
+
+                if (mouseY >= contractY + 1 && mouseY < contractY + 23) {
+                    if (mouseX >= contractX + 4 && mouseX < contractX + 92) contractFilter = 0;
+                    else if (mouseX >= contractX + 100 && mouseX < contractX + 212) contractFilter = 1;
+                    else if (mouseX >= contractX + 220 && mouseX < contractX + 320) contractFilter = 2;
+                    else if (mouseX >= contractRight - 112 && mouseX < contractRight - 8) {
+                        contractCreateMode = true;
+                        contractTitle = ""; contractDescription = ""; contractReward = "";
+                        contractInputFocus = 0;
+                        EconomyClientState.setContractOperation(null);
+                        return true;
+                    } else return true;
+                    EconomyClientNetwork.requestContracts(contractFilter);
+                    return true;
+                }
+
+                List<EconomyMessage.ContractEntry> contracts = EconomyClientState.contracts();
+                for (int i = 0; i < contracts.size() && i < 3; i++) {
+                    int cardY = contractY + 31 + i * 62;
+                    if (mouseY >= cardY + 29 && mouseY < cardY + 50
+                            && mouseX >= contractRight - 112 && mouseX < contractRight - 14) {
+                        EconomyMessage.ContractEntry contract = contracts.get(i);
+                        String action = switch (contractFilter) {
+                            case 0 -> "ACCEPT";
+                            case 1 -> "OPEN".equals(contract.status()) ? "CANCEL" : "COMPLETE";
+                            case 2 -> "SUBMIT";
+                            default -> "";
+                        };
+                        if (!action.isEmpty()) EconomyClientNetwork.contractAction(contract.id(), action);
+                        return true;
+                    }
+                }
+                return true;
+            }
+
             if (activeSection == 8) {
                 int historyX = left + SIDEBAR_WIDTH + 18;
                 int historyRight = right - 18;
@@ -1030,6 +1105,19 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
+
+        if (activeSection == 3 && contractCreateMode && contractInputFocus >= 0 && !closing) {
+            if (contractInputFocus == 0 && codePoint >= 32 && codePoint != 127 && contractTitle.length() < 80) {
+                contractTitle += codePoint; return true;
+            }
+            if (contractInputFocus == 1 && codePoint >= 32 && codePoint != 127 && contractDescription.length() < 140) {
+                contractDescription += codePoint; return true;
+            }
+            if (contractInputFocus == 2 && ((codePoint >= '0' && codePoint <= '9') || codePoint == '.' || codePoint == ',')
+                    && contractReward.length() < 24) {
+                contractReward += codePoint == ',' ? "." : Character.toString(codePoint); return true;
+            }
+        }
         if (activeSection == 2 && bankAmountFocused && !closing) {
             if ((codePoint >= '0' && codePoint <= '9' || codePoint == '.' || codePoint == ',')
                     && bankAmount.length() < 24) {
@@ -1073,6 +1161,17 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+
+        if (activeSection == 3 && contractCreateMode && contractInputFocus >= 0 && !closing
+                && keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            if (contractInputFocus == 0 && !contractTitle.isEmpty())
+                contractTitle = contractTitle.substring(0, contractTitle.length() - 1);
+            else if (contractInputFocus == 1 && !contractDescription.isEmpty())
+                contractDescription = contractDescription.substring(0, contractDescription.length() - 1);
+            else if (contractInputFocus == 2 && !contractReward.isEmpty())
+                contractReward = contractReward.substring(0, contractReward.length() - 1);
+            return true;
+        }
         if (activeSection == 2 && bankAmountFocused && !closing
                 && keyCode == GLFW.GLFW_KEY_BACKSPACE) {
             if (!bankAmount.isEmpty()) bankAmount = bankAmount.substring(0, bankAmount.length() - 1);
