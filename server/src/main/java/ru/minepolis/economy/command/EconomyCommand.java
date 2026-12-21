@@ -231,10 +231,10 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
         }
     }
 
-    private void completeOnMainThread(
-            CompletionStage<?> operation,
+    private <T> void completeOnMainThread(
+            CompletionStage<T> operation,
             CommandSender sender,
-            CompletionHandler handler
+            CompletionHandler<T> handler
     ) {
         operation.whenComplete((result, error) -> {
             try {
@@ -247,7 +247,6 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
         });
     }
 
-    @SuppressWarnings("unchecked")
     private void reportFailure(CommandSender sender, String message, Throwable error) {
         plugin.getLogger().log(Level.SEVERE, message, error);
         sender.sendMessage("§c" + message + " Подробности записаны в консоль.");
@@ -321,7 +320,7 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
     }
 
     @FunctionalInterface
-    private interface CompletionHandler {
-        void accept(Object result, Throwable error);
+    private interface CompletionHandler<T> {
+        void accept(T result, Throwable error);
     }
 }
