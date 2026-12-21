@@ -16,8 +16,7 @@ public record DatabaseSettings(
         boolean useSsl,
         boolean allowPublicKeyRetrieval
 ) {
-    public static DatabaseSettings load(MinePolisEconomy plugin) {
-        FileConfiguration config = plugin.getConfig();
+    public static DatabaseSettings load(FileConfiguration config) {
 
         String host = config.getString("database.host", "127.0.0.1");
         int port = config.getInt("database.port", 3306);
