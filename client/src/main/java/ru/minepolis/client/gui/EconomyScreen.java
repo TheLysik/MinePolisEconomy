@@ -30,16 +30,16 @@ import org.lwjgl.glfw.GLFW;
 public final class EconomyScreen extends Screen {
 
     private static final ResourceLocation UI_FONT = ResourceLocation.fromNamespaceAndPath("minepolis_client", "inter");
-    private static final int PANEL_COLOR = 0xFF050505;
-    private static final int HEADER_COLOR = 0xFF000000;
-    private static final int SIDEBAR_COLOR = 0xFF080808;
+    private static final int PANEL_COLOR = CARD_COLOR;
+    private static final int HEADER_COLOR = HEADER_COLOR;
+    private static final int SIDEBAR_COLOR = SIDEBAR_COLOR;
     private static final int ACCENT_COLOR = 0xFF9BCBFF;
     private static final int TEXT_COLOR = 0xFFF4F5F7;
     private static final int MUTED_COLOR = 0xFFB0B5BE;
-        private static final int BORDER_COLOR = 0xFFFFFFFF;
+        private static final int BORDER_COLOR = BORDER_COLOR;
     private static final int[] SECTION_COLORS = {
-            0xFF65D6A0, 0xFF73B7FF, 0xFFFFC96B, 0xFFB99AFF, 0xFF65D6A0,
-            0xFFEE91C5, 0xFF73B7FF, 0xFFFFC96B, 0xFFB99AFF
+            SUCCESS_COLOR, 0xFF8DBBEA, 0xFFE3C38E, 0xFFB6A3DF, SUCCESS_COLOR,
+            0xFFD69CBF, 0xFF8DBBEA, 0xFFE3C38E, 0xFFB6A3DF
     };
     private static final int SIDEBAR_WIDTH = 164;
     private static final int NAV_ROW_HEIGHT = 27;
@@ -134,7 +134,7 @@ public final class EconomyScreen extends Screen {
         drawBottomRoundedSection(graphics, left + 1, top + 44, left + SIDEBAR_WIDTH,
                 bottom - 24, CORNER_RADIUS - 1, SIDEBAR_COLOR);
         graphics.fill(left + SIDEBAR_WIDTH, top + 44,
-                left + SIDEBAR_WIDTH + 1, bottom - 30, 0xFFFFFFFF);
+                left + SIDEBAR_WIDTH + 1, bottom - 30, BORDER_COLOR);
         drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 66, top + 9, "↻", true);
         drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 36, top + 9, "×", false);
 
@@ -184,9 +184,11 @@ public final class EconomyScreen extends Screen {
             hoverProgress[i] += (target - hoverProgress[i]) * 0.28F;
             int sectionColor = SECTION_COLORS[i];
 
-            // Black navigation surfaces; only the hovered label changes color.
+            // Selected destination gets a quiet surface and a narrow accent rail.
             if (selected) {
-                graphics.fill(navX, rowY, navX + 2, rowY + NAV_ROW_HEIGHT - 3, 0xFF777777);
+                drawRoundedRect(graphics, navX + 2, rowY + 1,
+                        navX + navWidth - 2, rowY + NAV_ROW_HEIGHT - 4, 7, NAV_SELECTED_COLOR);
+                graphics.fill(navX + 2, rowY + 5, navX + 4, rowY + NAV_ROW_HEIGHT - 8, ACCENT_COLOR);
             }
             int color = lerpColor(selected ? TEXT_COLOR : MUTED_COLOR,
                     sectionColor, hoverProgress[i]);
@@ -197,8 +199,8 @@ public final class EconomyScreen extends Screen {
     private void renderBalanceOverview(GuiGraphics graphics, int x, int y, int right,
                                         int mouseX, int mouseY) {
         int cardBottom = y + 104;
-        graphics.fill(x, y, right, cardBottom, 0xFF050505);
-        drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
+        graphics.fill(x, y, right, cardBottom, CARD_COLOR);
+        drawBorder(graphics, x, y, right, cardBottom, BORDER_COLOR);
         graphics.fill(x + 1, y + 10, x + 3, cardBottom - 10, SECTION_COLORS[0]);
         graphics.drawString(font, "ТЕКУЩИЙ БАЛАНС", x + 14, y + 12, MUTED_COLOR);
 
@@ -227,7 +229,7 @@ public final class EconomyScreen extends Screen {
             }
             case ERROR -> {
                 graphics.drawString(font, "Баланс временно недоступен",
-                        x + 14, y + 40, 0xFFFF7777);
+                        x + 14, y + 40, DANGER_COLOR);
                 graphics.drawString(font, "Код ошибки: " + EconomyClientState.errorCode(),
                         x + 14, y + 66, MUTED_COLOR);
             }
@@ -247,27 +249,27 @@ public final class EconomyScreen extends Screen {
             boolean hovered = mouseX >= cardX && mouseX < cardX + cardWidth
                     && mouseY >= shortcutY && mouseY < shortcutBottom;
             drawBorder(graphics, cardX, shortcutY, cardX + cardWidth, shortcutBottom,
-                    hovered ? colors[i] : 0xFFFFFFFF);
+                    hovered ? colors[i] : BORDER_COLOR);
             graphics.drawString(font, titles[i], cardX + 10, shortcutY + 17,
                     hovered ? colors[i] : TEXT_COLOR);
             graphics.drawString(font, descriptions[i], cardX + 10, shortcutY + 42,
                     MUTED_COLOR);
             graphics.drawString(font, "ОТКРЫТЬ  →", cardX + 10, shortcutY + 57,
-                    hovered ? colors[i] : 0xFF777E88);
+                    hovered ? colors[i] : MUTED_SUBTLE_COLOR);
         }
     }
 
     private void renderHistory(GuiGraphics graphics, int x, int y, int right, int bottom) {
         int cardBottom = bottom - 38;
-        graphics.fill(x, y, right, cardBottom, 0xFF050505);
-        drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
+        graphics.fill(x, y, right, cardBottom, CARD_COLOR);
+        drawBorder(graphics, x, y, right, cardBottom, BORDER_COLOR);
         graphics.drawString(font, "ПОСЛЕДНИЕ ОПЕРАЦИИ", x + 12, y + 9, TEXT_COLOR);
 
         switch (EconomyClientState.historyStatus()) {
             case IDLE, LOADING -> drawCenteredText(graphics, "Загрузка истории...",
                     (x + right) / 2, y + 92, MUTED_COLOR);
             case ERROR -> graphics.drawCenteredString(font, "История временно недоступна",
-                    (x + right) / 2, y + 92, 0xFFFF8585);
+                    (x + right) / 2, y + 92, DANGER_COLOR);
             case READY -> {
                 List<EconomyMessage.TransactionEntry> entries = EconomyClientState.history();
                 if (entries.isEmpty()) {
@@ -294,17 +296,17 @@ public final class EconomyScreen extends Screen {
                                 || "BANK_WITHDRAW".equals(entry.type())
                                 || "CONTRACT_REWARD".equals(entry.type())
                                 || "CONTRACT_REFUND".equals(entry.type());
-                        int amountColor = positive ? 0xFF65D6A0 : 0xFFFF8585;
+                        int amountColor = positive ? SUCCESS_COLOR : DANGER_COLOR;
                         String other = font.plainSubstrByWidth(entry.counterpartyName(), 112);
                         String amount = (positive ? "+" : "−") + entry.amount() + " " + EconomyClientState.currencySymbol();
                         String date = HISTORY_DATE_FORMAT.format(Instant.ofEpochMilli(entry.createdAtEpochMilli()));
                         graphics.drawString(font, label, x + 12, rowY, TEXT_COLOR);
                         graphics.drawString(font, other, x + 105, rowY, MUTED_COLOR);
-                        graphics.drawString(font, date, x + 238, rowY, 0xFF777E88);
+                        graphics.drawString(font, date, x + 238, rowY, MUTED_SUBTLE_COLOR);
                         graphics.drawString(font, font.plainSubstrByWidth(amount, 86),
                                 right - 96, rowY, amountColor);
                         if (i < entries.size() - 1)
-                            graphics.fill(x + 10, rowY + 13, right - 10, rowY + 14, 0xFF242424);
+                            graphics.fill(x + 10, rowY + 13, right - 10, rowY + 14, DIVIDER_COLOR);
                     }
                 }
             }
@@ -313,20 +315,20 @@ public final class EconomyScreen extends Screen {
         int controlsY = cardBottom - 22;
         int previousX = x + 10;
         int nextX = right - 72;
-        drawBorder(graphics, previousX, controlsY, previousX + 58, controlsY + 18, 0xFF555555);
-        drawBorder(graphics, nextX, controlsY, nextX + 58, controlsY + 18, 0xFF555555);
+        drawBorder(graphics, previousX, controlsY, previousX + 58, controlsY + 18, BORDER_MUTED_COLOR);
+        drawBorder(graphics, nextX, controlsY, nextX + 58, controlsY + 18, BORDER_MUTED_COLOR);
         graphics.drawCenteredString(font, "‹ Назад", previousX + 29, controlsY + 5,
-                EconomyClientState.historyPage() > 0 ? TEXT_COLOR : 0xFF555555);
+                EconomyClientState.historyPage() > 0 ? TEXT_COLOR : BORDER_MUTED_COLOR);
         graphics.drawCenteredString(font, "Далее ›", nextX + 29, controlsY + 5,
-                EconomyClientState.historyHasNext() ? TEXT_COLOR : 0xFF555555);
+                EconomyClientState.historyHasNext() ? TEXT_COLOR : BORDER_MUTED_COLOR);
         graphics.drawCenteredString(font, "Страница " + (EconomyClientState.historyPage() + 1),
                 (x + right) / 2, controlsY + 5, MUTED_COLOR);
     }
 
     private void renderTransfers(GuiGraphics graphics, int x, int y, int right, int bottom) {
         int cardBottom = bottom - 38;
-        graphics.fill(x, y, right, cardBottom, 0xFF050505);
-        drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
+        graphics.fill(x, y, right, cardBottom, CARD_COLOR);
+        drawBorder(graphics, x, y, right, cardBottom, BORDER_COLOR);
         graphics.drawString(font, "НОВЫЙ ПЕРЕВОД", x + 12, y + 9, TEXT_COLOR);
 
         int listLeft = x + 10;
@@ -338,7 +340,7 @@ public final class EconomyScreen extends Screen {
                 || EconomyClientState.playersStatus() == EconomyClientState.PlayersStatus.IDLE) {
             graphics.drawString(font, "Загрузка списка...", listLeft + 4, listTop + 28, MUTED_COLOR);
         } else if (EconomyClientState.playersStatus() == EconomyClientState.PlayersStatus.ERROR) {
-            graphics.drawString(font, "Список недоступен", listLeft + 4, listTop + 28, 0xFFFF8585);
+            graphics.drawString(font, "Список недоступен", listLeft + 4, listTop + 28, DANGER_COLOR);
         } else if (players.isEmpty()) {
             graphics.drawString(font, "Нет игроков онлайн", listLeft + 4, listTop + 28, MUTED_COLOR);
         } else {
@@ -347,16 +349,16 @@ public final class EconomyScreen extends Screen {
                 int index = playerScroll + i;
                 int rowY = listTop + 18 + i * 21;
                 boolean selected = index == selectedPlayerIndex;
-                if (selected) graphics.fill(listLeft, rowY - 3, listRight, rowY + 16, 0xFF171717);
+                if (selected) graphics.fill(listLeft, rowY - 3, listRight, rowY + 16, NAV_SELECTED_COLOR);
                 graphics.drawString(font, players.get(index).name(), listLeft + 7, rowY + 2,
-                        selected ? 0xFF73B7FF : TEXT_COLOR);
+                        selected ? 0xFF8DBBEA : TEXT_COLOR);
             }
             graphics.drawString(font, (playerScroll + 1) + "–" + (playerScroll + visible)
                     + " / " + players.size(), listLeft + 4, y + 177, MUTED_COLOR);
             graphics.drawString(font, "‹", listRight - 35, y + 177,
-                    playerScroll > 0 ? TEXT_COLOR : 0xFF555555);
+                    playerScroll > 0 ? TEXT_COLOR : BORDER_MUTED_COLOR);
             graphics.drawString(font, "›", listRight - 15, y + 177,
-                    playerScroll + 6 < players.size() ? TEXT_COLOR : 0xFF555555);
+                    playerScroll + 6 < players.size() ? TEXT_COLOR : BORDER_MUTED_COLOR);
         }
 
         int formX = x + 190;
@@ -368,10 +370,10 @@ public final class EconomyScreen extends Screen {
         graphics.drawString(font, "СУММА В АРКОНАХ", formX, y + 77, MUTED_COLOR);
         int inputTop = y + 92;
         drawBorder(graphics, formX, inputTop, right - 10, inputTop + 27,
-                transferAmountFocused ? 0xFF73B7FF : 0xFFFFFFFF);
+                transferAmountFocused ? 0xFF8DBBEA : BORDER_COLOR);
         String amountText = transferAmount.isEmpty() ? "Например, 125.50" : transferAmount;
         graphics.drawString(font, amountText, formX + 8, inputTop + 9,
-                transferAmount.isEmpty() ? 0xFF777E88 : TEXT_COLOR);
+                transferAmount.isEmpty() ? MUTED_SUBTLE_COLOR : TEXT_COLOR);
         if (transferAmountFocused && (Util.getMillis() / 500L) % 2L == 0L) {
             int cursorX = formX + 8 + font.width(transferAmount);
             graphics.fill(cursorX, inputTop + 7, cursorX + 1, inputTop + 20, TEXT_COLOR);
@@ -379,25 +381,25 @@ public final class EconomyScreen extends Screen {
 
         int actionTop = y + 132;
         if (transferConfirm) {
-            graphics.drawString(font, "Подтверди перевод:", formX, actionTop - 8, 0xFFFFC96B);
+            graphics.drawString(font, "Подтверди перевод:", formX, actionTop - 8, 0xFFE3C38E);
             graphics.drawString(font, transferAmount + " ✦ → " + selectedName,
                     formX, actionTop + 8, TEXT_COLOR);
-            drawBorder(graphics, formX, actionTop + 29, formX + 118, actionTop + 50, 0xFF65D6A0);
-            graphics.drawCenteredString(font, "Подтвердить", formX + 59, actionTop + 36, 0xFF65D6A0);
-            drawBorder(graphics, formX + 126, actionTop + 29, formX + 205, actionTop + 50, 0xFF777E88);
+            drawBorder(graphics, formX, actionTop + 29, formX + 118, actionTop + 50, SUCCESS_COLOR);
+            graphics.drawCenteredString(font, "Подтвердить", formX + 59, actionTop + 36, SUCCESS_COLOR);
+            drawBorder(graphics, formX + 126, actionTop + 29, formX + 205, actionTop + 50, MUTED_SUBTLE_COLOR);
             graphics.drawCenteredString(font, "Отмена", formX + 165, actionTop + 36, MUTED_COLOR);
         } else {
-            drawBorder(graphics, formX, actionTop + 8, formX + 205, actionTop + 34, 0xFFFFFFFF);
+            drawBorder(graphics, formX, actionTop + 8, formX + 205, actionTop + 34, BORDER_COLOR);
             graphics.drawCenteredString(font, "Продолжить", formX + 102, actionTop + 17,
-                    selectedPlayerIndex >= 0 && validTransferAmount() ? 0xFF73B7FF : 0xFF666666);
+                    selectedPlayerIndex >= 0 && validTransferAmount() ? 0xFF8DBBEA : MUTED_SUBTLE_COLOR);
         }
 
         switch (EconomyClientState.transferStatus()) {
             case PENDING -> graphics.drawString(font, "Выполняем перевод...", formX, y + 195, MUTED_COLOR);
             case SUCCESS -> graphics.drawString(font, "Перевод выполнен: " +
-                    EconomyClientState.transferRecipient(), formX, y + 195, 0xFF65D6A0);
+                    EconomyClientState.transferRecipient(), formX, y + 195, SUCCESS_COLOR);
             case ERROR -> graphics.drawString(font, transferErrorText(EconomyClientState.transferCode()),
-                    formX, y + 195, 0xFFFF8585);
+                    formX, y + 195, DANGER_COLOR);
             default -> { }
         }
     }
@@ -430,17 +432,17 @@ public final class EconomyScreen extends Screen {
         int middle = (x + right) / 2;
         int cardBottom = y + 78;
 
-        graphics.fill(x, y, middle - 5, cardBottom, 0xFF050505);
-        drawBorder(graphics, x, y, middle - 5, cardBottom, 0xFFFFFFFF);
-        graphics.fill(middle + 5, y, right, cardBottom, 0xFF050505);
-        drawBorder(graphics, middle + 5, y, right, cardBottom, 0xFFFFFFFF);
+        graphics.fill(x, y, middle - 5, cardBottom, CARD_COLOR);
+        drawBorder(graphics, x, y, middle - 5, cardBottom, BORDER_COLOR);
+        graphics.fill(middle + 5, y, right, cardBottom, CARD_COLOR);
+        drawBorder(graphics, middle + 5, y, right, cardBottom, BORDER_COLOR);
 
         graphics.drawString(font, "ИГРОВОЙ КОШЕЛЁК", x + 12, y + 11, MUTED_COLOR);
         graphics.drawString(font, "БАНКОВСКИЙ СЧЁТ", middle + 17, y + 11, MUTED_COLOR);
         graphics.drawString(font, formatBankBalance(EconomyClientState.balance()),
                 x + 12, y + 35, TEXT_COLOR);
         graphics.drawString(font, formatBankBalance(EconomyClientState.bankBalance()),
-                middle + 17, y + 35, 0xFF73B7FF);
+                middle + 17, y + 35, 0xFF8DBBEA);
         graphics.drawString(font, EconomyClientState.currencySymbol() + "  "
                         + CurrencyFormatter.formatName(
                         EconomyClientState.bankBalance() == null ? BigDecimal.ZERO : EconomyClientState.bankBalance(),
@@ -449,17 +451,17 @@ public final class EconomyScreen extends Screen {
 
         int operationTop = y + 90;
         int operationBottom = Math.min(y + 211, bottom - 38);
-        graphics.fill(x, operationTop, right, operationBottom, 0xFF050505);
-        drawBorder(graphics, x, operationTop, right, operationBottom, 0xFFFFFFFF);
+        graphics.fill(x, operationTop, right, operationBottom, CARD_COLOR);
+        drawBorder(graphics, x, operationTop, right, operationBottom, BORDER_COLOR);
         graphics.drawString(font, "ОПЕРАЦИЯ СО СЧЁТОМ", x + 12, operationTop + 10, TEXT_COLOR);
         graphics.drawString(font, "СУММА В АРКОНАХ", x + 12, operationTop + 34, MUTED_COLOR);
 
         int inputTop = operationTop + 49;
         drawBorder(graphics, x + 12, inputTop, right - 12, inputTop + 27,
-                bankAmountFocused ? 0xFF73B7FF : 0xFFFFFFFF);
+                bankAmountFocused ? 0xFF8DBBEA : BORDER_COLOR);
         String input = bankAmount.isEmpty() ? "Введите сумму" : bankAmount;
         graphics.drawString(font, input, x + 21, inputTop + 9,
-                bankAmount.isEmpty() ? 0xFF777E88 : TEXT_COLOR);
+                bankAmount.isEmpty() ? MUTED_SUBTLE_COLOR : TEXT_COLOR);
         if (bankAmountFocused && (Util.getMillis() / 500L) % 2L == 0L) {
             int cursorX = x + 21 + font.width(bankAmount);
             graphics.fill(cursorX, inputTop + 7, cursorX + 1, inputTop + 20, TEXT_COLOR);
@@ -470,30 +472,30 @@ public final class EconomyScreen extends Screen {
         boolean pending = EconomyClientState.bankOperationStatus()
                 == EconomyClientState.BankOperationStatus.PENDING;
         boolean actionable = !pending && validBankAmount();
-        drawBorder(graphics, x + 12, buttonTop, buttonMiddle - 5, buttonTop + 25, 0xFF477E65);
-        drawBorder(graphics, buttonMiddle + 5, buttonTop, right - 12, buttonTop + 25, 0xFF4B6E91);
+        drawBorder(graphics, x + 12, buttonTop, buttonMiddle - 5, buttonTop + 25, 0xFF547D70);
+        drawBorder(graphics, buttonMiddle + 5, buttonTop, right - 12, buttonTop + 25, 0xFF536D88);
         graphics.drawCenteredString(font, "Положить в банк",
                 (x + 12 + buttonMiddle - 5) / 2, buttonTop + 8,
-                actionable ? 0xFF65D6A0 : 0xFF555555);
+                actionable ? SUCCESS_COLOR : BORDER_MUTED_COLOR);
         graphics.drawCenteredString(font, "Снять в кошелёк",
                 (buttonMiddle + 5 + right - 12) / 2, buttonTop + 8,
-                actionable ? 0xFF73B7FF : 0xFF555555);
+                actionable ? 0xFF8DBBEA : BORDER_MUTED_COLOR);
 
         int statusY = buttonTop + 27;
         switch (EconomyClientState.bankStatus()) {
             case IDLE, LOADING -> graphics.drawString(font, "Загружаем банковский счёт...",
                     x + 12, statusY, MUTED_COLOR);
             case ERROR -> graphics.drawString(font, "Не удалось загрузить банковский счёт.",
-                    x + 12, statusY, 0xFFFF8585);
+                    x + 12, statusY, DANGER_COLOR);
             case READY -> {
                 switch (EconomyClientState.bankOperationStatus()) {
                     case PENDING -> graphics.drawString(font, "Проводим операцию...",
                             x + 12, statusY, MUTED_COLOR);
                     case SUCCESS -> graphics.drawString(font, "Операция выполнена успешно.",
-                            x + 12, statusY, 0xFF65D6A0);
+                            x + 12, statusY, SUCCESS_COLOR);
                     case ERROR -> graphics.drawString(font, bankOperationErrorText(
                                     EconomyClientState.bankOperationCode()),
-                            x + 12, statusY, 0xFFFF8585);
+                            x + 12, statusY, DANGER_COLOR);
                     default -> { }
                 }
             }
@@ -537,8 +539,8 @@ public final class EconomyScreen extends Screen {
     private void renderSectionPlaceholder(
             GuiGraphics graphics, int x, int y, int right, int bottom) {
         int cardBottom = Math.min(y + 104, bottom - 38);
-        graphics.fill(x, y, right, cardBottom, 0xFF050505);
-        drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
+        graphics.fill(x, y, right, cardBottom, CARD_COLOR);
+        drawBorder(graphics, x, y, right, cardBottom, BORDER_COLOR);
         graphics.drawString(font, "СКОРО",
                 x + 14, y + 18, ACCENT_COLOR);
         graphics.drawString(font, "Этот раздел готовится к запуску.",
@@ -561,13 +563,13 @@ public final class EconomyScreen extends Screen {
             drawContractInput(graphics, x + 8, y + 75, width - 16, 36, "Описание и место выполнения", contractDescription, contractInputFocus == 1);
             drawContractInput(graphics, x + 8, y + 124, 160, 23, "Оплата в Арконах", contractReward, contractInputFocus == 2);
             drawContractButton(graphics, x + 8, y + 166, 132, 25, "ОПУБЛИКОВАТЬ", true,
-                    mouseX, mouseY, 0xFF65D6A0);
+                    mouseX, mouseY, SUCCESS_COLOR);
             drawContractButton(graphics, x + 150, y + 166, 90, 25, "ОТМЕНА", true,
                     mouseX, mouseY, TEXT_COLOR);
             if (EconomyClientState.contractOperationCode() != null
                     && !"PENDING".equals(EconomyClientState.contractOperationCode())) {
                 graphics.drawString(font, contractStatusText(EconomyClientState.contractOperationCode()),
-                        x + 252, y + 174, 0xFFFF8585);
+                        x + 252, y + 174, DANGER_COLOR);
             } else if ("PENDING".equals(EconomyClientState.contractOperationCode())) {
                 graphics.drawString(font, "ПУБЛИКАЦИЯ...", x + 252, y + 174, MUTED_COLOR);
             }
@@ -590,7 +592,7 @@ public final class EconomyScreen extends Screen {
             return;
         }
         if (EconomyClientState.contractsStatus() == EconomyClientState.ContractsStatus.ERROR) {
-            graphics.drawCenteredString(font, "НЕ УДАЛОСЬ ЗАГРУЗИТЬ ЗАЯВКИ", (x + right) / 2, y + 100, 0xFFFF8585);
+            graphics.drawCenteredString(font, "НЕ УДАЛОСЬ ЗАГРУЗИТЬ ЗАЯВКИ", (x + right) / 2, y + 100, DANGER_COLOR);
             return;
         }
         List<EconomyMessage.ContractEntry> contracts = EconomyClientState.contracts();
@@ -603,8 +605,8 @@ public final class EconomyScreen extends Screen {
         for (int i = 0; i < contracts.size() && i < 3; i++) {
             EconomyMessage.ContractEntry contract = contracts.get(i);
             int cardY = rowY + i * 62;
-            graphics.fill(x + 4, cardY, right - 4, cardY + 56, 0xFF050505);
-            drawBorder(graphics, x + 4, cardY, right - 4, cardY + 56, 0xFFFFFFFF);
+            graphics.fill(x + 4, cardY, right - 4, cardY + 56, CARD_COLOR);
+            drawBorder(graphics, x + 4, cardY, right - 4, cardY + 56, BORDER_COLOR);
             graphics.drawString(font, trimContractText(contract.title(), 33), x + 14, cardY + 7, TEXT_COLOR);
             graphics.drawString(font, trimContractText(contract.description(), 42), x + 14, cardY + 22, MUTED_COLOR);
             String ownerLine = "ЗАКАЗЧИК: " + contract.creatorName();
@@ -622,14 +624,14 @@ public final class EconomyScreen extends Screen {
         }
         String op = EconomyClientState.contractOperationCode();
         if (op != null && !"SUCCESS".equals(op) && !"PENDING".equals(op)) {
-            graphics.drawString(font, contractStatusText(op), x + 8, bottom - 28, 0xFFFF8585);
+            graphics.drawString(font, contractStatusText(op), x + 8, bottom - 28, DANGER_COLOR);
         }
     }
 
     private void drawContractInput(GuiGraphics graphics, int x, int y, int width, int height,
                                    String placeholder, String value, boolean focused) {
-        graphics.fill(x, y, x + width, y + height, 0xFF050505);
-        drawBorder(graphics, x, y, x + width, y + height, focused ? SECTION_COLORS[3] : 0xFFFFFFFF);
+        graphics.fill(x, y, x + width, y + height, CARD_COLOR);
+        drawBorder(graphics, x, y, x + width, y + height, focused ? SECTION_COLORS[3] : BORDER_COLOR);
         String shown = value.isEmpty() ? placeholder : value;
         graphics.drawString(font, trimContractText(shown, Math.max(8, (width - 16) / 6)),
                 x + 8, y + (height - 8) / 2, value.isEmpty() ? MUTED_COLOR : TEXT_COLOR);
@@ -638,7 +640,7 @@ public final class EconomyScreen extends Screen {
     private void drawContractButton(GuiGraphics graphics, int x, int y, int width, int height,
                                     String label, boolean enabled, int mouseX, int mouseY, int accent) {
         boolean hovered = mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
-        drawBorder(graphics, x, y, x + width, y + height, 0xFFFFFFFF);
+        drawBorder(graphics, x, y, x + width, y + height, BORDER_COLOR);
         graphics.drawCenteredString(font, label, x + width / 2, y + (height - 8) / 2,
                 enabled && hovered ? accent : (enabled ? TEXT_COLOR : MUTED_COLOR));
     }
@@ -705,7 +707,7 @@ public final class EconomyScreen extends Screen {
     private void drawHeaderControl(GuiGraphics graphics, int mouseX, int mouseY,
                                    int x, int y, String label, boolean refresh) {
         boolean hovered = mouseX >= x && mouseX < x + 24 && mouseY >= y && mouseY < y + 24;
-        int accent = refresh ? 0xFF65D6A0 : 0xFFFF8585;
+        int accent = refresh ? SUCCESS_COLOR : DANGER_COLOR;
         graphics.pose().pushPose();
         graphics.pose().translate(x + 12.0F, y + 12.0F, 0.0F);
         float glyphScale = refresh ? 1.45F : 1.35F;
@@ -811,7 +813,7 @@ public final class EconomyScreen extends Screen {
                                    int right, int bottom, int color) {
         drawRoundedRect(graphics, left, top, right, bottom, 10, color);
         drawRoundedRect(graphics, left + OUTLINE_THICKNESS, top + OUTLINE_THICKNESS,
-                right - OUTLINE_THICKNESS, bottom - OUTLINE_THICKNESS, 9, PANEL_COLOR);
+                right - OUTLINE_THICKNESS, bottom - OUTLINE_THICKNESS, 9, CARD_COLOR);
     }
 
     @Override
@@ -1189,7 +1191,9 @@ public final class EconomyScreen extends Screen {
             transferConfirm = false;
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_M || keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        // M is intentionally not a close shortcut: on a Russian keyboard it types "ь".
+        // The portal closes with Escape or the header close control.
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             requestClose();
             return true;
         }
