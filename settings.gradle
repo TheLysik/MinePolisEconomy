@@ -7,7 +7,10 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    // NeoForge ModDev adds Minecraft/Mojang repositories at project level.
+    // PREFER_PROJECT allows those repositories while retaining the settings
+    // repositories as fallbacks for modules that do not declare their own.
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
     repositories {
         mavenCentral()
         maven { url = 'https://repo.papermc.io/repository/maven-public/' }
