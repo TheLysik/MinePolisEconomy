@@ -125,7 +125,8 @@ public final class MinePolisEconomy extends JavaPlugin {
         AccountService service = new AccountService(
                 repository,
                 economySettings.startingBalance(),
-                economySettings.decimalPlaces()
+                economySettings.decimalPlaces(),
+                pluginMessageListener::publishBalance
         );
         accountService = service;
 
