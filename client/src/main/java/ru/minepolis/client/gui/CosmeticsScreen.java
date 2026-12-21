@@ -5,14 +5,11 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import ru.minepolis.client.network.CosmeticsClientState;
 import ru.minepolis.client.network.EconomyClientNetwork;
 import ru.minepolis.common.cosmetics.AccessoryCatalog;
 import ru.minepolis.common.cosmetics.AccessoryDefinition;
-import ru.minepolis.common.cosmetics.AccessoryType;
 
 import java.util.List;
 
@@ -66,7 +63,7 @@ public final class CosmeticsScreen extends Screen {
             boolean selected = index == selectedIndex;
             graphics.fill(left + 10, y, left + 278, y + ROW_HEIGHT - 2,
                     selected ? 0xFF26384B : 0xFF191F28);
-            graphics.renderItem(iconFor(item.type()), left + 16, y + 7);
+            graphics.renderItem(CosmeticPreviewItems.iconFor(item.type()), left + 16, y + 7);
             graphics.drawString(font, item.displayName(), left + 40, y + 5, 0xFFF2F4F7, false);
             graphics.drawString(font, rarityName(item), left + 40, y + 18, rarityColor(item), false);
             graphics.drawString(font, item.priceInArcons() + " ✦", left + 214, y + 12, 0xFFFFD780, false);
@@ -85,7 +82,7 @@ public final class CosmeticsScreen extends Screen {
 
         // A 3D-rendered Minecraft model is used as the current preview asset.
         // Unique cosmetic geometry will replace these representative item models as assets are added.
-        ItemStack preview = iconFor(selected.type());
+        ItemStack preview = CosmeticPreviewItems.iconFor(selected.type());
         graphics.pose().pushPose();
         graphics.pose().translate(previewLeft + 116, top + 132, 200);
         graphics.pose().scale(4.0F, 4.0F, 1.0F);
@@ -143,20 +140,6 @@ public final class CosmeticsScreen extends Screen {
         scrollOffset = Math.max(0, Math.min(max, scrollOffset - (int) Math.signum(verticalAmount)));
         selectedIndex = Math.max(scrollOffset, Math.min(selectedIndex, scrollOffset + VISIBLE_ROWS - 1));
         return true;
-    }
-
-    private static ItemStack iconFor(AccessoryType type) {
-        Item item = switch (type) {
-            case AURA -> Items.AMETHYST_SHARD;
-            case PARTICLE_EFFECT -> Items.GLOWSTONE_DUST;
-            case HEAD -> Items.GOLDEN_HELMET;
-            case BACK -> Items.ELYTRA;
-            case PET -> Items.ALLAY_SPAWN_EGG;
-            case TRAIL -> Items.FIREWORK_ROCKET;
-            case HAND -> Items.TOTEM_OF_UNDYING;
-            case ORBITAL -> Items.END_CRYSTAL;
-        };
-        return new ItemStack(item);
     }
 
     private static String rarityName(AccessoryDefinition item) {
