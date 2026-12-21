@@ -86,8 +86,11 @@ public final class EconomyScreen extends Screen {
     private String contractDescription = "";
     private String contractReward = "";
 
-    public EconomyScreen() {
+    public EconomyScreen() { this(0); }
+
+    public EconomyScreen(int initialSection) {
         super(Component.literal("MinePolis"));
+        this.activeSection = Math.max(0, Math.min(initialSection, SECTIONS.size() - 1));
     }
 
     @Override
@@ -849,7 +852,7 @@ public final class EconomyScreen extends Screen {
                 if (index >= 0 && index < SECTIONS.size()
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
                     if (index == 5 || index == 6) {
-                        Minecraft.getInstance().setScreen(new CosmeticsScreen());
+                        Minecraft.getInstance().setScreen(new CosmeticsScreen(index == 6));
                         return true;
                     }
                     if (activeSection == 2 && index != 2) bankAmountFocused = false;
