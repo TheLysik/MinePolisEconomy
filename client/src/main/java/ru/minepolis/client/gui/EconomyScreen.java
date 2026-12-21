@@ -284,11 +284,16 @@ public final class EconomyScreen extends Screen {
                             case "ADMIN_WITHDRAW" -> "Списание";
                             case "BANK_DEPOSIT" -> "Пополнение банка";
                             case "BANK_WITHDRAW" -> "Снятие из банка";
+                            case "CONTRACT_ESCROW" -> "Резерв контракта";
+                            case "CONTRACT_REWARD" -> "Оплата контракта";
+                            case "CONTRACT_REFUND" -> "Возврат контракта";
                             default -> entry.type();
                         };
                         boolean positive = "TRANSFER_RECEIVED".equals(entry.type())
                                 || "ADMIN_DEPOSIT".equals(entry.type())
-                                || "BANK_WITHDRAW".equals(entry.type());
+                                || "BANK_WITHDRAW".equals(entry.type())
+                                || "CONTRACT_REWARD".equals(entry.type())
+                                || "CONTRACT_REFUND".equals(entry.type());
                         int amountColor = positive ? 0xFF65D6A0 : 0xFFFF8585;
                         String other = font.plainSubstrByWidth(entry.counterpartyName(), 112);
                         String amount = (positive ? "+" : "−") + entry.amount() + " " + EconomyClientState.currencySymbol();
