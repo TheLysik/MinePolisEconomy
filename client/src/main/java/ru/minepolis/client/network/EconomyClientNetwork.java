@@ -67,6 +67,40 @@ public final class EconomyClientNetwork {
         }
     }
 
+
+    public static void requestContracts(int filter) {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setContractsError("not_connected"); return;
+        }
+        if (filter < 0 || filter > 2) return;
+        EconomyClientState.setContractsLoading(filter);
+        send(new EconomyMessage.RequestContracts(filter), 6);
+    }
+
+    public static void createContract(String title, String description, String reward) {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setContractOperation("not_connected"); return;
+        }
+        try {
+            EconomyClientState.setContractOperation("PENDING");
+            send(new EconomyMessage.RequestCreateContract(title, description, reward), 7);
+        } catch (IllegalArgumentException exception) {
+            EconomyClientState.setContractOperation("INVALID_AMOUNT");
+        }
+    }
+
+    public static void contractAction(UUID id, String action) {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setContractOperation("not_connected"); return;
+        }
+        try {
+            EconomyClientState.setContractOperation("PENDING");
+            send(new EconomyMessage.RequestContractAction(id, action), 8);
+        } catch (IllegalArgumentException exception) {
+            EconomyClientState.setContractOperation("INVALID_ACTION");
+        }
+    }
+
     private static void send(EconomyMessage message, int requestType) {
         try {
             PacketDistributor.sendToServer(new EconomyRequestPayload(EconomyProtocol.encode(message)));
@@ -77,6 +111,8 @@ public final class EconomyClientNetwork {
                 case 3 -> EconomyClientState.setTransferError("server_channel_unavailable");
                 case 4 -> EconomyClientState.setBankError("server_channel_unavailable");
                 case 5 -> EconomyClientState.setBankOperationError("server_channel_unavailable");
+                case 6 -> EconomyClientState.setContractsError("server_channel_unavailable");
+                case 7, 8 -> EconomyClientState.setContractOperation("server_channel_unavailable");
                 default -> EconomyClientState.setError("server_channel_unavailable");
             }
         }
@@ -90,6 +126,7 @@ public final class EconomyClientNetwork {
             EconomyClientState.setHistoryError("invalid_server_response");
             EconomyClientState.setPlayersError();
             EconomyClientState.setTransferError("invalid_server_response");
+            EconomyClientState.setContractsError("invalid_server_response");
             return;
         }
         if (message instanceof EconomyMessage.BalanceResponse response) {
@@ -103,6 +140,14 @@ public final class EconomyClientNetwork {
             EconomyClientState.setTransferResult(response.status(), response.recipientName(), response.amount());
         } else if (message instanceof EconomyMessage.BankBalanceResponse response) {
             EconomyClientState.setBankBalance(response.balance());
+        } else if (message instanceof EconomyMessage.ContractsResponse response) {
+            EconomyClientState.setContracts(response.entries(), response.filter());
+        } else if (message instanceof EconomyMessage.ContractOperationResponse response) {
+            EconomyClientState.setContractOperation(response.status());
+            if ("SUCCESS".equals(response.status())) {
+                requestContracts(EconomyClientState.contractFilter());
+                requestBalance();
+            }
         } else if (message instanceof EconomyMessage.BankOperationResponse response) {
             EconomyClientState.setBankOperationResult(response.status(), response.amount(),
                     response.walletBalance(), response.bankBalance());
@@ -115,6 +160,10 @@ public final class EconomyClientNetwork {
                 EconomyClientState.setBankOperationError(response.code());
             else if (EconomyClientState.transferStatus() == EconomyClientState.TransferStatus.PENDING)
                 EconomyClientState.setTransferError(response.code());
+            else if (EconomyClientState.contractsStatus() == EconomyClientState.ContractsStatus.LOADING)
+                EconomyClientState.setContractsError(response.code());
+            else if (EconomyClientState.contractOperationCode() != null && "PENDING".equals(EconomyClientState.contractOperationCode()))
+                EconomyClientState.setContractOperation(response.code());
             else if (EconomyClientState.bankStatus() == EconomyClientState.BankStatus.LOADING)
                 EconomyClientState.setBankError(response.code());
             else EconomyClientState.setError(response.code());
