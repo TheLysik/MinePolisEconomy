@@ -53,7 +53,7 @@ public final class EconomyProtocol {
                         writeString(out, entry.amount(), 32);
                         writeString(out, entry.balanceAfter(), 32);
                         writeString(out, entry.counterpartyName(), 48);
-                        writeString(out, entry.reason(), 120);
+                        writeString(out, entry.reason(), 240);
                         out.writeLong(entry.createdAtEpochMilli());
                     }
                 } else {
