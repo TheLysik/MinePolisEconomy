@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
-/** Handles balance requests from the NeoForge client using Paper plugin messaging. */
+/** Handles balance requests and pushes authoritative balance updates to NeoForge clients. */
 public final class EconomyPluginMessageListener implements PluginMessageListener, Listener {
 
     private static final long REQUEST_COOLDOWN_NANOS = 750_000_000L;
@@ -86,7 +86,42 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         });
     }
 
+    /**
+     * Called after a successful account mutation. The lookup and packet send
+     * are scheduled on the server thread; offline players simply receive no push.
+     */
+    public void publishBalance(EconomyAccount account) {
+        if (account == null) {
+            return;
+        }
+
+        try {
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (!plugin.isEnabled()) {
+                    return;
+                }
+                Player player = plugin.getServer().getPlayer(account.playerId());
+                if (player != null && player.isOnline()) {
+                    player.sendPluginMessage(
+                            plugin,
+                            EconomyProtocol.RESPONSE_CHANNEL,
+                            encodeBalance(account)
+                    );
+                }
+            });
+        } catch (RuntimeException exception) {
+            if (plugin.isEnabled()) {
+                plugin.getLogger().log(Level.FINE,
+                        "Could not schedule balance update for " + account.playerId(), exception);
+            }
+        }
+    }
+
     private void sendBalance(Player player, EconomyAccount account) {
+        sendResponse(player, encodeBalance(account));
+    }
+
+    private byte[] encodeBalance(EconomyAccount account) {
         EconomySettings settings = plugin.getEconomySettings();
         EconomyMessage response = new EconomyMessage.BalanceResponse(
                 account.balance(),
@@ -94,7 +129,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 settings.currencySymbol(),
                 settings.decimalPlaces()
         );
-        sendResponse(player, EconomyProtocol.encode(response));
+        return EconomyProtocol.encode(response);
     }
 
     private void sendError(Player player, String code) {
