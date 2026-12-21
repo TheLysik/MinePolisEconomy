@@ -254,29 +254,24 @@ public final class EconomyScreen extends Screen {
             boolean hovered = mouseX >= cardX && mouseX < cardX + cardWidth
                     && mouseY >= shortcutY && mouseY < shortcutBottom;
             drawCityBanner(graphics, cardX, shortcutY, cardX + cardWidth,
-                    shortcutBottom, titles[i], descriptions[i], sky[i], ground[i],
+                    shortcutBottom, titles[i], descriptions[i],
+                    ResourceLocation.fromNamespaceAndPath("minepolis_client",
+                            "textures/gui/banner_" + i + ".png"),
                     accents[i], hovered);
         }
     }
 
     private void drawCityBanner(GuiGraphics graphics, int x, int y, int right, int bottom,
-                                String title, String subtitle, int sky, int ground,
+                                String title, String subtitle, ResourceLocation texture,
                                 int accent, boolean hovered) {
-        graphics.fill(x, y, right, bottom, ground);
-        graphics.fill(x, y, right, y + 27, sky);
         int width = right - x;
-        for (int i = 0; i < 6; i++) {
-            int bx = x + 5 + i * Math.max(12, (width - 18) / 6);
-            int buildingHeight = 10 + (i * 13 % 25);
-            graphics.fill(bx, bottom - 5 - buildingHeight, bx + 9,
-                    bottom - 5, 0xFF172331);
-            graphics.fill(bx + 3, bottom - 2 - buildingHeight,
-                    bx + 5, bottom - 1 - buildingHeight, accent);
-        }
-        graphics.fill(x, bottom - 5, right, bottom, 0xFF0A0D12);
-        graphics.fill(x, y + 27, right, y + 28, accent);
+        int height = bottom - y;
+        graphics.blit(texture, x, y, 0, 0, width, height, 256, 96);
+        // Dark translucent veil keeps the white labels readable over any artwork.
+        graphics.fill(x, y, right, bottom, 0x55000000);
+        graphics.fill(x, y + 1, right, y + 2, accent);
         if (hovered) {
-            graphics.fill(x, y, right, bottom, 0x33FFFFFF);
+            graphics.fill(x, y, right, bottom, 0x22FFFFFF);
         }
         drawBorder(graphics, x, y, right, bottom, hovered ? accent : 0xFFFFFFFF);
         graphics.drawString(font, title, x + 8, y + 9, TEXT_COLOR);
