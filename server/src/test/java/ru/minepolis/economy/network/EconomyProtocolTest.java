@@ -114,6 +114,36 @@ class EconomyProtocolTest {
                 () -> new EconomyMessage.BankOperationResponse("SUCCESS", "1", null, new BigDecimal("1")));
     }
 
+
+    @Test
+    void contractRequestsRoundTripWithRussianText() {
+        EconomyMessage.RequestContracts list = new EconomyMessage.RequestContracts(1);
+        assertEquals(list, EconomyProtocol.decode(EconomyProtocol.encode(list)));
+
+        EconomyMessage.RequestCreateContract create = new EconomyMessage.RequestCreateContract(
+                "Срубить лес рядом с домом", "Срубить деревья и сложить брёвна у забора.", "125.50");
+        assertEquals(create, EconomyProtocol.decode(EconomyProtocol.encode(create)));
+
+        EconomyMessage.RequestContractAction action = new EconomyMessage.RequestContractAction(
+                UUID.fromString("123e4567-e89b-12d3-a456-426614174000"), "ACCEPT");
+        assertEquals(action, EconomyProtocol.decode(EconomyProtocol.encode(action)));
+    }
+
+    @Test
+    void contractListAndOperationResponsesRoundTrip() {
+        UUID id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+        EconomyMessage.ContractEntry entry = new EconomyMessage.ContractEntry(
+                id, UUID.randomUUID(), null, "Срубить лес",
+                "Срубить деревья рядом с домом и сложить брёвна.", "250", "OPEN",
+                "Заказчик", null, 1_798_000_000_000L);
+        EconomyMessage.ContractsResponse response = new EconomyMessage.ContractsResponse(0, List.of(entry));
+        assertEquals(response, EconomyProtocol.decode(EconomyProtocol.encode(response)));
+
+        EconomyMessage.ContractOperationResponse operation =
+                new EconomyMessage.ContractOperationResponse("SUCCESS", id);
+        assertEquals(operation, EconomyProtocol.decode(EconomyProtocol.encode(operation)));
+    }
+
     @Test
     void errorResponseRoundTrips() {
         EconomyMessage.ErrorResponse expected = new EconomyMessage.ErrorResponse("account_unavailable");
