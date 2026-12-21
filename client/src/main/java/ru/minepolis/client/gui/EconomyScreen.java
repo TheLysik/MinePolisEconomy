@@ -213,7 +213,6 @@ public final class EconomyScreen extends Screen {
         graphics.fill(x, y, right, cardBottom, 0xFF050505);
         drawBorder(graphics, x, y, right, cardBottom, 0xFF626A75);
         graphics.drawString(font, "ПОСЛЕДНИЕ ОПЕРАЦИИ", x + 12, y + 9, TEXT_COLOR);
-        graphics.drawString(font, "Дата", right - 91, y + 9, MUTED_COLOR);
 
         switch (EconomyClientState.historyStatus()) {
             case IDLE, LOADING -> graphics.drawCenteredString(font, "Загрузка истории...",
@@ -242,13 +241,13 @@ public final class EconomyScreen extends Screen {
                                 || "ADMIN_DEPOSIT".equals(entry.type());
                         int amountColor = positive ? 0xFF65D6A0 : 0xFFFF8585;
                         String other = font.plainSubstrByWidth(entry.counterpartyName(), 112);
-                        String amount = (positive ? "+" : "−") + entry.amount() + " ✦";
+                        String amount = (positive ? "+" : "−") + entry.amount() + " " + EconomyClientState.currencySymbol();
+                        String date = dateFormat.format(Instant.ofEpochMilli(entry.createdAtEpochMilli()));
                         graphics.drawString(font, label, x + 12, rowY, TEXT_COLOR);
                         graphics.drawString(font, other, x + 105, rowY, MUTED_COLOR);
-                        graphics.drawString(font, font.plainSubstrByWidth(amount, 88),
+                        graphics.drawString(font, date, x + 238, rowY, 0xFF777E88);
+                        graphics.drawString(font, font.plainSubstrByWidth(amount, 86),
                                 right - 96, rowY, amountColor);
-                        graphics.drawString(font, dateFormat.format(Instant.ofEpochMilli(entry.createdAtEpochMilli())),
-                                right - 91, rowY + 9, 0xFF777E88);
                         if (i < entries.size() - 1)
                             graphics.fill(x + 10, rowY + 13, right - 10, rowY + 14, 0xFF242424);
                     }
