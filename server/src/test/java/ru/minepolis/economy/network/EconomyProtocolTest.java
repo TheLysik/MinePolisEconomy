@@ -39,6 +39,27 @@ class EconomyProtocolTest {
     }
 
     @Test
+    void historyRequestRoundTrips() {
+        EconomyMessage.RequestHistory expected = new EconomyMessage.RequestHistory(7);
+        assertEquals(expected, EconomyProtocol.decode(EconomyProtocol.encode(expected)));
+    }
+
+    @Test
+    void historyResponseRoundTrips() {
+        EconomyMessage.TransactionEntry entry = new EconomyMessage.TransactionEntry(
+                "TRANSFER_RECEIVED", "125.50", "225.50", "PlayerTwo",
+                "Перевод игроку", 1_798_000_000_000L);
+        EconomyMessage.HistoryResponse expected = new EconomyMessage.HistoryResponse(2, true, java.util.List.of(entry));
+        assertEquals(expected, EconomyProtocol.decode(EconomyProtocol.encode(expected)));
+    }
+
+    @Test
+    void rejectsHistoryPagesOutsideBounds() {
+        assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RequestHistory(-1));
+        assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RequestHistory(10_001));
+    }
+
+    @Test
     void errorResponseRoundTrips() {
         EconomyMessage.ErrorResponse expected = new EconomyMessage.ErrorResponse("account_unavailable");
         assertEquals(expected, EconomyProtocol.decode(EconomyProtocol.encode(expected)));
