@@ -84,7 +84,7 @@ public final class MinePolisEconomy extends JavaPlugin {
                     try {
                         getServer().getScheduler().runTask(this,
                                 () -> getServer().getPluginManager().disablePlugin(this));
-                    } catch (IllegalStateException ignored) {
+                    } catch (RuntimeException ignored) {
                         getLogger().severe("Could not schedule plugin shutdown after database failure.");
                     }
                 }
