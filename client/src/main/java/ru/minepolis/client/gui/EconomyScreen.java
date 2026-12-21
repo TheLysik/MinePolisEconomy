@@ -42,6 +42,8 @@ public final class EconomyScreen extends Screen {
     private static final long OPEN_ANIMATION_MS = 620L;
     private static final long CLOSE_ANIMATION_MS = 520L;
     private static final int OUTLINE_THICKNESS = 1;
+    private static final DateTimeFormatter HISTORY_DATE_FORMAT =
+            DateTimeFormatter.ofPattern("dd.MM.yy HH:mm").withZone(ZoneId.systemDefault());
 
     private static final List<Section> SECTIONS = List.of(
             new Section("Мой баланс", "Ваш счёт и доступные средства.", "ФИНАНСЫ"),
@@ -225,8 +227,6 @@ public final class EconomyScreen extends Screen {
                     graphics.drawCenteredString(font, "Операций пока нет",
                             (x + right) / 2, y + 92, MUTED_COLOR);
                 } else {
-                    DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("dd.MM.yy HH:mm")
-                            .withZone(ZoneId.systemDefault());
                     for (int i = 0; i < entries.size(); i++) {
                         EconomyMessage.TransactionEntry entry = entries.get(i);
                         int rowY = y + 27 + i * 15;
@@ -242,7 +242,7 @@ public final class EconomyScreen extends Screen {
                         int amountColor = positive ? 0xFF65D6A0 : 0xFFFF8585;
                         String other = font.plainSubstrByWidth(entry.counterpartyName(), 112);
                         String amount = (positive ? "+" : "−") + entry.amount() + " " + EconomyClientState.currencySymbol();
-                        String date = dateFormat.format(Instant.ofEpochMilli(entry.createdAtEpochMilli()));
+                        String date = HISTORY_DATE_FORMAT.format(Instant.ofEpochMilli(entry.createdAtEpochMilli()));
                         graphics.drawString(font, label, x + 12, rowY, TEXT_COLOR);
                         graphics.drawString(font, other, x + 105, rowY, MUTED_COLOR);
                         graphics.drawString(font, date, x + 238, rowY, 0xFF777E88);
@@ -310,6 +310,11 @@ public final class EconomyScreen extends Screen {
     /**
      * Scanline rounded rectangle with fractional edge coverage for smooth curves.
      */
+    /**
+     * Rounded rectangles are rendered with a solid center and only the corner
+     * scanlines. The previous implementation iterated over every pixel row,
+     * creating hundreds of fill calls per frame for a static panel.
+     */
     private static void drawRoundedRect(GuiGraphics graphics, int left, int top,
                                         int right, int bottom, int radius, int color) {
         int safeRadius = Math.max(0, Math.min(radius,
@@ -318,19 +323,15 @@ public final class EconomyScreen extends Screen {
             graphics.fill(left, top, right, bottom, color);
             return;
         }
-        for (int y = top; y < bottom; y++) {
-            double centerY = y + 0.5D;
-            double topDistance = centerY - (top + safeRadius);
-            double bottomDistance = centerY - (bottom - safeRadius);
-            double inset = 0.0D;
-            if (topDistance < 0.0D) {
-                inset = safeRadius - Math.sqrt(Math.max(0.0D,
-                        safeRadius * safeRadius - topDistance * topDistance));
-            } else if (bottomDistance > 0.0D) {
-                inset = safeRadius - Math.sqrt(Math.max(0.0D,
-                        safeRadius * safeRadius - bottomDistance * bottomDistance));
-            }
-            drawAntialiasedScanline(graphics, left + inset, right - inset, y, color);
+        if (bottom - top > safeRadius * 2) {
+            graphics.fill(left, top + safeRadius, right, bottom - safeRadius, color);
+        }
+        for (int i = 0; i < safeRadius; i++) {
+            double topDistance = safeRadius - (i + 0.5D);
+            double inset = safeRadius - Math.sqrt(Math.max(0.0D,
+                    safeRadius * safeRadius - topDistance * topDistance));
+            drawAntialiasedScanline(graphics, left + inset, right - inset, top + i, color);
+            drawAntialiasedScanline(graphics, left + inset, right - inset, bottom - 1 - i, color);
         }
     }
 
@@ -338,12 +339,14 @@ public final class EconomyScreen extends Screen {
                                                int right, int bottom, int radius, int color) {
         int safeRadius = Math.max(0, Math.min(radius,
                 Math.min((right - left) / 2, bottom - top)));
-        for (int y = top; y < bottom; y++) {
-            double distance = top + safeRadius - (y + 0.5D);
-            double inset = distance > 0.0D
-                    ? safeRadius - Math.sqrt(Math.max(0.0D, safeRadius * safeRadius - distance * distance))
-                    : 0.0D;
-            drawAntialiasedScanline(graphics, left + inset, right - inset, y, color);
+        if (bottom - top > safeRadius) {
+            graphics.fill(left, top + safeRadius, right, bottom, color);
+        }
+        for (int i = 0; i < safeRadius; i++) {
+            double distance = safeRadius - (i + 0.5D);
+            double inset = safeRadius - Math.sqrt(Math.max(0.0D,
+                    safeRadius * safeRadius - distance * distance));
+            drawAntialiasedScanline(graphics, left + inset, right - inset, top + i, color);
         }
     }
 
@@ -351,12 +354,14 @@ public final class EconomyScreen extends Screen {
                                                   int right, int bottom, int radius, int color) {
         int safeRadius = Math.max(0, Math.min(radius,
                 Math.min((right - left) / 2, bottom - top)));
-        for (int y = top; y < bottom; y++) {
-            double distance = y + 0.5D - (bottom - safeRadius);
-            double inset = distance > 0.0D
-                    ? safeRadius - Math.sqrt(Math.max(0.0D, safeRadius * safeRadius - distance * distance))
-                    : 0.0D;
-            drawAntialiasedScanline(graphics, left + inset, right, y, color);
+        if (bottom - top > safeRadius) {
+            graphics.fill(left, top, right, bottom - safeRadius, color);
+        }
+        for (int i = 0; i < safeRadius; i++) {
+            double distance = i + 0.5D;
+            double inset = safeRadius - Math.sqrt(Math.max(0.0D,
+                    safeRadius * safeRadius - distance * distance));
+            drawAntialiasedScanline(graphics, left + inset, right, bottom - safeRadius + i, color);
         }
     }
 
