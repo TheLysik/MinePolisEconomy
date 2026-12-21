@@ -114,8 +114,7 @@ public final class CosmeticsScreen extends Screen {
             graphics.drawCenteredString(font, ui(selected.displayName()),
                     (previewLeft + previewRight) / 2, previewTop + 9, 0xFFFFFFFF);
 
-            // Clip all preview elements to the preview viewport. The player is larger;
-            // the selected accessory proxy travels around the player in a controlled orbit.
+            // Clip the player model and the animated aura preview to the preview viewport.
             graphics.enableScissor(previewLeft + 2, previewTop + 28, previewRight - 2, previewBottom - 2);
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player != null) {
