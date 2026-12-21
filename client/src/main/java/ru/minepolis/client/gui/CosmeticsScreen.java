@@ -6,6 +6,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.ResourceLocation;
 import ru.minepolis.client.network.CosmeticsClientState;
 import ru.minepolis.client.network.EconomyClientNetwork;
 import ru.minepolis.common.cosmetics.AccessoryCatalog;
@@ -15,6 +17,7 @@ import java.util.List;
 
 /** Cosmetics shop and collection, opened only from the MinePolis system menu. */
 public final class CosmeticsScreen extends Screen {
+    private static final ResourceLocation UI_FONT = ResourceLocation.fromNamespaceAndPath("minepolis_client", "inter");
     private static final int PANEL_WIDTH = 640;
     private static final int PANEL_HEIGHT = 360;
     private static final int ROW_HEIGHT = 34;
@@ -65,9 +68,9 @@ public final class CosmeticsScreen extends Screen {
         graphics.fill(left, top, right, bottom, 0xFF080808);
         graphics.fill(left, top, right, top + 36, 0xFF121212);
         graphics.renderOutline(left, top, PANEL_WIDTH, PANEL_HEIGHT, 0xFFFFFFFF);
-        graphics.drawString(font, collectionOnly ? "MINEPOLIS  /  МОЯ КОЛЛЕКЦИЯ"
-                : "MINEPOLIS  /  МАГАЗИН АКСЕССУАРОВ", left + 14, top + 13, 0xFFFFFFFF, false);
-        graphics.drawString(font, "ESC — назад", right - 86, top + 13, 0xFF999999, false);
+        graphics.drawString(font, ui(collectionOnly ? "MINEPOLIS  /  МОЯ КОЛЛЕКЦИЯ"
+                : "MINEPOLIS  /  МАГАЗИН АКСЕССУАРОВ"), left + 14, top + 13, 0xFFFFFFFF, false);
+        graphics.drawString(font, ui("ESC — назад"), right - 86, top + 13, 0xFF999999, false);
 
         List<AccessoryDefinition> catalog = visibleCatalog();
         int listRight = left + 278;
@@ -80,16 +83,16 @@ public final class CosmeticsScreen extends Screen {
             graphics.fill(left + 10, y, listRight, y + ROW_HEIGHT - 2,
                     selected ? 0xFF292929 : 0xFF111111);
             graphics.renderItem(CosmeticPreviewItems.iconFor(item), left + 16, y + 7);
-            graphics.drawString(font, item.displayName(), left + 40, y + 5, 0xFFF5F5F5, false);
-            graphics.drawString(font, rarityName(item), left + 40, y + 18, rarityColor(item), false);
+            graphics.drawString(font, ui(item.displayName()), left + 40, y + 5, 0xFFF5F5F5, false);
+            graphics.drawString(font, ui(rarityName(item)), left + 40, y + 18, rarityColor(item), false);
             if (!collectionOnly) {
-                graphics.drawString(font, item.priceInArcons() + " ✦", left + 214, y + 12, 0xFFE0E0E0, false);
+                graphics.drawString(font, ui(item.priceInArcons() + " ✦"), left + 214, y + 12, 0xFFE0E0E0, false);
             }
             if (CosmeticsClientState.isEquipped(item.id()))
-                graphics.drawString(font, "НАДЕТО", listRight - font.width("НАДЕТО") - 8,
+                graphics.drawString(font, ui("НАДЕТО"), listRight - font.width("НАДЕТО") - 8,
                         y + 12, 0xFFE0E0E0, false);
             else if (CosmeticsClientState.isOwned(item.id()))
-                graphics.drawString(font, "КУПЛЕНО", listRight - font.width("КУПЛЕНО") - 8,
+                graphics.drawString(font, ui("КУПЛЕНО"), listRight - font.width("КУПЛЕНО") - 8,
                         y + 12, 0xFFBEBEBE, false);
         }
 
@@ -102,13 +105,13 @@ public final class CosmeticsScreen extends Screen {
                 previewBottom - previewTop, 0xFF777777);
 
         if (catalog.isEmpty()) {
-            graphics.drawCenteredString(font, CosmeticsClientState.loading()
-                    ? "ЗАГРУЗКА КОЛЛЕКЦИИ..." : "КОЛЛЕКЦИЯ ПОКА ПУСТА",
+            graphics.drawCenteredString(font, ui(CosmeticsClientState.loading()
+                    ? "ЗАГРУЗКА КОЛЛЕКЦИИ..." : "КОЛЛЕКЦИЯ ПОКА ПУСТА"),
                     (previewLeft + previewRight) / 2, top + 160, 0xFFAAAAAA);
         } else {
             selectedIndex = Math.max(0, Math.min(selectedIndex, catalog.size() - 1));
             AccessoryDefinition selected = catalog.get(selectedIndex);
-            graphics.drawCenteredString(font, selected.displayName(),
+            graphics.drawCenteredString(font, ui(selected.displayName()),
                     (previewLeft + previewRight) / 2, previewTop + 9, 0xFFFFFFFF);
 
             // Clip all preview elements to the preview viewport. The player is larger;
@@ -129,7 +132,7 @@ public final class CosmeticsScreen extends Screen {
 
             graphics.disableScissor();
 
-            graphics.drawCenteredString(font, "Перетаскивайте мышью, чтобы вращать эффект",
+            graphics.drawCenteredString(font, ui("Перетаскивайте мышью, чтобы вращать эффект"),
                     (previewLeft + previewRight) / 2, previewBottom - 15, 0xFF999999);
             String action;
             if (CosmeticsClientState.isEquipped(selected.id())) action = "СНЯТЬ";
@@ -137,13 +140,13 @@ public final class CosmeticsScreen extends Screen {
             else action = "КУПИТЬ";
             int buttonLeft = right - 142;
             graphics.fill(buttonLeft, bottom - 33, right - 12, bottom - 10, 0xFFEAEAEA);
-            graphics.drawCenteredString(font, action, buttonLeft + 65, bottom - 25, 0xFF080808);
+            graphics.drawCenteredString(font, ui(action), buttonLeft + 65, bottom - 25, 0xFF080808);
         }
 
         graphics.fill(left + 10, bottom - 33, left + 148, bottom - 10, 0xFF141414);
-        graphics.drawCenteredString(font, "← В МЕНЮ", left + 79, bottom - 25, 0xFFFFFFFF);
-        graphics.drawString(font, CosmeticsClientState.loading() ? "Загрузка коллекции..."
-                : statusText(CosmeticsClientState.lastStatus()), left + 160, bottom - 25, 0xFF999999);
+        graphics.drawCenteredString(font, ui("← В МЕНЮ"), left + 79, bottom - 25, 0xFFFFFFFF);
+        graphics.drawString(font, ui(CosmeticsClientState.loading() ? "Загрузка коллекции..."
+                : statusText(CosmeticsClientState.lastStatus())), left + 160, bottom - 25, 0xFF999999);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
@@ -233,6 +236,10 @@ public final class CosmeticsScreen extends Screen {
         scrollOffset = Math.max(0, Math.min(max, scrollOffset - (int) Math.signum(verticalAmount)));
         selectedIndex = Math.max(scrollOffset, Math.min(selectedIndex, Math.max(0, scrollOffset + VISIBLE_ROWS - 1)));
         return true;
+    }
+
+    private static Component ui(String text) {
+        return Component.literal(text).withStyle(Style.EMPTY.withFont(UI_FONT));
     }
 
     private void returnToSystemMenu() {
