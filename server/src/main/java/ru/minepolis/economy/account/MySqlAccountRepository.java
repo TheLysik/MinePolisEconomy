@@ -475,6 +475,279 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
         }
     }
 
+
+    @Override
+    public CompletionStage<ContractOperationResult> createContract(UUID creatorId, String title, String description, BigDecimal reward) {
+        return CompletableFuture.supplyAsync(() -> {
+            try (Connection connection = dataSource.getConnection()) {
+                connection.setAutoCommit(false);
+                try {
+                    EconomyAccount before = lockAccount(connection, creatorId);
+                    if (before == null) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.NOT_FOUND, null, null);
+                    }
+                    if (before.balance().compareTo(reward) < 0) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.INSUFFICIENT_FUNDS, null, before);
+                    }
+                    try (PreparedStatement debit = connection.prepareStatement(
+                            "UPDATE " + TABLE_NAME + " SET balance = balance - ? WHERE player_uuid = ? AND balance >= ?")) {
+                        debit.setBigDecimal(1, reward);
+                        debit.setString(2, creatorId.toString());
+                        debit.setBigDecimal(3, reward);
+                        if (debit.executeUpdate() != 1) throw new SQLException("Contract escrow debit failed.");
+                    }
+                    UUID id = UUID.randomUUID();
+                    try (PreparedStatement insert = connection.prepareStatement(
+                            "INSERT INTO minepolis_contracts (id, creator_uuid, title, description, reward, status) VALUES (?, ?, ?, ?, ?, 'OPEN')")) {
+                        insert.setString(1, id.toString());
+                        insert.setString(2, creatorId.toString());
+                        insert.setString(3, title);
+                        insert.setString(4, description);
+                        insert.setBigDecimal(5, reward);
+                        insert.executeUpdate();
+                    }
+                    EconomyAccount after = selectAccount(connection, creatorId);
+                    insertTransaction(connection, id, creatorId, null, creatorId, "CONTRACT_ESCROW",
+                            reward, before.balance(), after.balance(), "Резервирование награды по контракту");
+                    EconomyContract contract = selectContract(connection, id);
+                    connection.commit();
+                    return new ContractOperationResult(ContractOperationResult.Status.SUCCESS, contract, after);
+                } catch (SQLException | RuntimeException exception) {
+                    try { connection.rollback(); } catch (SQLException rollbackException) { exception.addSuppressed(rollbackException); }
+                    throw exception;
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException("Could not create contract for " + creatorId + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    @Override
+    public CompletionStage<java.util.List<EconomyContract>> findContracts(UUID playerId, int filter, int limit) {
+        if (filter < 0 || filter > 2 || limit < 1 || limit > 20) throw new IllegalArgumentException("Invalid contract query.");
+        return CompletableFuture.supplyAsync(() -> {
+            String condition = switch (filter) {
+                case 0 -> "status = 'OPEN' AND creator_uuid <> ?";
+                case 1 -> "creator_uuid = ?";
+                default -> "worker_uuid = ?";
+            };
+            String sql = "SELECT * FROM minepolis_contracts WHERE " + condition + " ORDER BY created_at DESC, id DESC LIMIT ?";
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, playerId.toString());
+                statement.setInt(2, limit);
+                try (ResultSet rs = statement.executeQuery()) {
+                    java.util.List<EconomyContract> result = new java.util.ArrayList<>();
+                    while (rs.next()) result.add(mapContract(rs));
+                    return java.util.List.copyOf(result);
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException("Could not load contracts for " + playerId + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    @Override
+    public CompletionStage<ContractOperationResult> acceptContract(UUID id, UUID worker) {
+        return changeContractState(id, worker, true);
+    }
+
+    @Override
+    public CompletionStage<ContractOperationResult> submitContract(UUID id, UUID worker) {
+        return changeContractState(id, worker, false);
+    }
+
+    private CompletionStage<ContractOperationResult> changeContractState(UUID id, UUID actor, boolean accept) {
+        return CompletableFuture.supplyAsync(() -> {
+            try (Connection connection = dataSource.getConnection()) {
+                connection.setAutoCommit(false);
+                try {
+                    EconomyContract current = lockContract(connection, id);
+                    if (current == null) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.NOT_FOUND, null, null);
+                    }
+                    if (accept) {
+                        if (current.creatorId().equals(actor)) {
+                            connection.rollback();
+                            return new ContractOperationResult(ContractOperationResult.Status.SELF_ACCEPT, current, null);
+                        }
+                        if (current.status() != EconomyContract.Status.OPEN) {
+                            connection.rollback();
+                            return new ContractOperationResult(ContractOperationResult.Status.INVALID_STATUS, current, null);
+                        }
+                    } else {
+                        if (!actor.equals(current.workerId())) {
+                            connection.rollback();
+                            return new ContractOperationResult(ContractOperationResult.Status.NOT_WORKER, current, null);
+                        }
+                        if (current.status() != EconomyContract.Status.ACCEPTED) {
+                            connection.rollback();
+                            return new ContractOperationResult(ContractOperationResult.Status.INVALID_STATUS, current, null);
+                        }
+                    }
+                    String sql = accept
+                            ? "UPDATE minepolis_contracts SET status = 'ACCEPTED', worker_uuid = ?, accepted_at = CURRENT_TIMESTAMP WHERE id = ?"
+                            : "UPDATE minepolis_contracts SET status = 'SUBMITTED', submitted_at = CURRENT_TIMESTAMP WHERE id = ?";
+                    try (PreparedStatement update = connection.prepareStatement(sql)) {
+                        if (accept) {
+                            update.setString(1, actor.toString());
+                            update.setString(2, id.toString());
+                        } else update.setString(1, id.toString());
+                        if (update.executeUpdate() != 1) throw new SQLException("Contract state update failed.");
+                    }
+                    EconomyContract updated = selectContract(connection, id);
+                    connection.commit();
+                    return new ContractOperationResult(ContractOperationResult.Status.SUCCESS, updated, null);
+                } catch (SQLException | RuntimeException exception) {
+                    try { connection.rollback(); } catch (SQLException rollbackException) { exception.addSuppressed(rollbackException); }
+                    throw exception;
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException("Could not update contract " + id + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    @Override
+    public CompletionStage<ContractOperationResult> completeContract(UUID id, UUID creator) {
+        return CompletableFuture.supplyAsync(() -> {
+            try (Connection connection = dataSource.getConnection()) {
+                connection.setAutoCommit(false);
+                try {
+                    EconomyContract contract = lockContract(connection, id);
+                    if (contract == null) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.NOT_FOUND, null, null);
+                    }
+                    if (!creator.equals(contract.creatorId())) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.NOT_OWNER, contract, null);
+                    }
+                    if (contract.status() != EconomyContract.Status.SUBMITTED || contract.workerId() == null) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.INVALID_STATUS, contract, null);
+                    }
+                    EconomyAccount before = lockAccount(connection, contract.workerId());
+                    if (before == null) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.NOT_FOUND, contract, null);
+                    }
+                    if (before.balance().add(contract.reward()).compareTo(MAX_ACCOUNT_BALANCE) > 0) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.BALANCE_LIMIT, contract, before);
+                    }
+                    try (PreparedStatement credit = connection.prepareStatement(
+                            "UPDATE " + TABLE_NAME + " SET balance = balance + ? WHERE player_uuid = ?")) {
+                        credit.setBigDecimal(1, contract.reward());
+                        credit.setString(2, contract.workerId().toString());
+                        if (credit.executeUpdate() != 1) throw new SQLException("Contract reward payout failed.");
+                    }
+                    try (PreparedStatement update = connection.prepareStatement(
+                            "UPDATE minepolis_contracts SET status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP WHERE id = ?")) {
+                        update.setString(1, id.toString());
+                        update.executeUpdate();
+                    }
+                    EconomyAccount after = selectAccount(connection, contract.workerId());
+                    insertTransaction(connection, id, contract.workerId(), creator, creator, "CONTRACT_REWARD",
+                            contract.reward(), before.balance(), after.balance(), "Оплата выполненного контракта");
+                    EconomyContract completed = selectContract(connection, id);
+                    connection.commit();
+                    return new ContractOperationResult(ContractOperationResult.Status.SUCCESS, completed, after);
+                } catch (SQLException | RuntimeException exception) {
+                    try { connection.rollback(); } catch (SQLException rollbackException) { exception.addSuppressed(rollbackException); }
+                    throw exception;
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException("Could not complete contract " + id + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    @Override
+    public CompletionStage<ContractOperationResult> cancelContract(UUID id, UUID creator) {
+        return CompletableFuture.supplyAsync(() -> {
+            try (Connection connection = dataSource.getConnection()) {
+                connection.setAutoCommit(false);
+                try {
+                    EconomyContract contract = lockContract(connection, id);
+                    if (contract == null) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.NOT_FOUND, null, null);
+                    }
+                    if (!creator.equals(contract.creatorId())) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.NOT_OWNER, contract, null);
+                    }
+                    if (contract.status() != EconomyContract.Status.OPEN) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.INVALID_STATUS, contract, null);
+                    }
+                    EconomyAccount before = lockAccount(connection, creator);
+                    if (before == null || before.balance().add(contract.reward()).compareTo(MAX_ACCOUNT_BALANCE) > 0) {
+                        connection.rollback();
+                        return new ContractOperationResult(ContractOperationResult.Status.BALANCE_LIMIT, contract, before);
+                    }
+                    try (PreparedStatement credit = connection.prepareStatement(
+                            "UPDATE " + TABLE_NAME + " SET balance = balance + ? WHERE player_uuid = ?")) {
+                        credit.setBigDecimal(1, contract.reward());
+                        credit.setString(2, creator.toString());
+                        if (credit.executeUpdate() != 1) throw new SQLException("Contract escrow refund failed.");
+                    }
+                    try (PreparedStatement update = connection.prepareStatement(
+                            "UPDATE minepolis_contracts SET status = 'CANCELLED' WHERE id = ?")) {
+                        update.setString(1, id.toString());
+                        update.executeUpdate();
+                    }
+                    EconomyAccount after = selectAccount(connection, creator);
+                    insertTransaction(connection, id, creator, null, creator, "CONTRACT_REFUND",
+                            contract.reward(), before.balance(), after.balance(), "Возврат резерва контракта");
+                    EconomyContract cancelled = selectContract(connection, id);
+                    connection.commit();
+                    return new ContractOperationResult(ContractOperationResult.Status.SUCCESS, cancelled, after);
+                } catch (SQLException | RuntimeException exception) {
+                    try { connection.rollback(); } catch (SQLException rollbackException) { exception.addSuppressed(rollbackException); }
+                    throw exception;
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException("Could not cancel contract " + id + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
+    private EconomyContract lockContract(Connection connection, UUID id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT * FROM minepolis_contracts WHERE id = ? FOR UPDATE")) {
+            statement.setString(1, id.toString());
+            try (ResultSet rs = statement.executeQuery()) { return rs.next() ? mapContract(rs) : null; }
+        }
+    }
+
+    private EconomyContract selectContract(Connection connection, UUID id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT * FROM minepolis_contracts WHERE id = ?")) {
+            statement.setString(1, id.toString());
+            try (ResultSet rs = statement.executeQuery()) {
+                if (!rs.next()) throw new SQLException("Contract disappeared: " + id);
+                return mapContract(rs);
+            }
+        }
+    }
+
+    private static EconomyContract mapContract(ResultSet rs) throws SQLException {
+        String worker = rs.getString("worker_uuid");
+        java.sql.Timestamp accepted = rs.getTimestamp("accepted_at");
+        java.sql.Timestamp submitted = rs.getTimestamp("submitted_at");
+        java.sql.Timestamp completed = rs.getTimestamp("completed_at");
+        return new EconomyContract(
+                UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("creator_uuid")),
+                worker == null ? null : UUID.fromString(worker), rs.getString("title"), rs.getString("description"),
+                rs.getBigDecimal("reward"), EconomyContract.Status.valueOf(rs.getString("status")),
+                rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(),
+                accepted == null ? null : accepted.toInstant(), submitted == null ? null : submitted.toInstant(),
+                completed == null ? null : completed.toInstant());
+    }
+
     @Override
     public CompletionStage<java.util.List<EconomyTransaction>> findRecentTransactions(UUID playerId, int limit, int offset) {
         Objects.requireNonNull(playerId, "playerId");
