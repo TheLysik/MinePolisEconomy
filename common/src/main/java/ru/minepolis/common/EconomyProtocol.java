@@ -40,6 +40,7 @@ public final class EconomyProtocol {
     private static final int REQUEST_EQUIP_COSMETIC = 23;
     private static final int REQUEST_UNEQUIP_COSMETIC = 24;
     private static final int COSMETIC_EQUIP_RESPONSE = 25;
+    private static final int COSMETIC_PLAYER_STATE = 26;
 
     private EconomyProtocol() { }
 
@@ -126,6 +127,11 @@ public final class EconomyProtocol {
                     writeString(out, response.status(), 32);
                     out.writeBoolean(response.accessoryId() != null);
                     if (response.accessoryId() != null) writeString(out, response.accessoryId(), 48);
+                } else if (message instanceof EconomyMessage.CosmeticPlayerState state) {
+                    out.writeByte(COSMETIC_PLAYER_STATE);
+                    writeUuid(out, state.playerId());
+                    out.writeBoolean(state.accessoryId() != null);
+                    if (state.accessoryId() != null) writeString(out, state.accessoryId(), 48);
                 } else if (message instanceof EconomyMessage.BalanceResponse response) {
                     out.writeByte(BALANCE_RESPONSE);
                     writeString(out, response.balance().toPlainString(), 32);
@@ -244,6 +250,8 @@ public final class EconomyProtocol {
                 case REQUEST_UNEQUIP_COSMETIC -> new EconomyMessage.RequestUnequipCosmetic();
                 case COSMETIC_EQUIP_RESPONSE -> new EconomyMessage.CosmeticEquipResponse(
                         readString(in, 32), in.readBoolean() ? readString(in, 48) : null);
+                case COSMETIC_PLAYER_STATE -> new EconomyMessage.CosmeticPlayerState(
+                        readUuid(in), in.readBoolean() ? readString(in, 48) : null);
                 case BALANCE_RESPONSE -> new EconomyMessage.BalanceResponse(
                         parseDecimal(readString(in, 32)), readString(in, 48), readString(in, 12), in.readUnsignedByte());
                 case ERROR_RESPONSE -> new EconomyMessage.ErrorResponse(readString(in, 64));
