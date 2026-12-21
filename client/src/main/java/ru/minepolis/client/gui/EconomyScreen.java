@@ -1,7 +1,6 @@
 package ru.minepolis.client.gui;
 
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import ru.minepolis.client.network.EconomyClientNetwork;
@@ -21,14 +20,19 @@ import java.util.Locale;
  */
 public final class EconomyScreen extends Screen {
 
-    private static final int PANEL_COLOR = 0xF0181B24;
-    private static final int HEADER_COLOR = 0xFF202633;
-    private static final int SIDEBAR_COLOR = 0xFF151922;
-    private static final int ACCENT_COLOR = 0xFFB58BFF;
-    private static final int TEXT_COLOR = 0xFFF1F2F6;
-    private static final int MUTED_COLOR = 0xFF9AA3B2;
-    private static final int SELECTED_COLOR = 0xFF302943;
-    private static final int HOVER_COLOR = 0xFF242B39;
+    private static final int PANEL_COLOR = 0xF0222429;
+    private static final int HEADER_COLOR = 0xFF2B2E34;
+    private static final int SIDEBAR_COLOR = 0xFF202329;
+    private static final int ACCENT_COLOR = 0xFF9BCBFF;
+    private static final int TEXT_COLOR = 0xFFF4F5F7;
+    private static final int MUTED_COLOR = 0xFFB0B5BE;
+    private static final int SELECTED_COLOR = 0xFF343A43;
+    private static final int HOVER_COLOR = 0xFF30363E;
+    private static final int BORDER_COLOR = 0xFF777E88;
+    private static final int[] SECTION_COLORS = {
+            0xFF65D6A0, 0xFF73B7FF, 0xFFFFC96B, 0xFFB99AFF, 0xFF65D6A0,
+            0xFFEE91C5, 0xFF73B7FF, 0xFFFFC96B, 0xFFB99AFF
+    };
     private static final int SIDEBAR_WIDTH = 190;
     private static final int NAV_ROW_HEIGHT = 31;
 
@@ -49,6 +53,9 @@ public final class EconomyScreen extends Screen {
     private int left;
     private int top;
     private int activeSection;
+    private final float[] hoverProgress = new float[SECTIONS.size()];
+    private int pressedSection = -1;
+    private long pressStartedAt;
 
     public EconomyScreen() {
         super(Component.literal("MinePolis"));
@@ -63,13 +70,7 @@ public final class EconomyScreen extends Screen {
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
 
-        addRenderableWidget(Button.builder(Component.literal("↻"), button ->
-                EconomyClientNetwork.requestBalance()
-        ).bounds(left + panelWidth - 66, top + 14, 22, 22).build());
-
-        addRenderableWidget(Button.builder(Component.literal("×"), button ->
-                onClose()
-        ).bounds(left + panelWidth - 36, top + 14, 22, 22).build());
+        // Header controls are drawn manually to keep the same visual language as the portal.
     }
 
     @Override
@@ -82,6 +83,9 @@ public final class EconomyScreen extends Screen {
         int contentRight = right - 22;
 
         graphics.fill(left, top, right, bottom, PANEL_COLOR);
+        drawBorder(graphics, left, top, right, bottom, BORDER_COLOR);
+        drawHeaderControl(graphics, mouseX, mouseY, right - 66, top + 14, "↻", true);
+        drawHeaderControl(graphics, mouseX, mouseY, right - 36, top + 14, "×", false);
         graphics.fill(left, top, right, top + 52, HEADER_COLOR);
         graphics.fill(left, top + 52, left + SIDEBAR_WIDTH, bottom, SIDEBAR_COLOR);
         graphics.fill(left + SIDEBAR_WIDTH, top + 52,
@@ -126,25 +130,34 @@ public final class EconomyScreen extends Screen {
             boolean hovered = mouseX >= navX && mouseX < navX + navWidth
                     && mouseY >= rowY && mouseY < rowY + NAV_ROW_HEIGHT - 3;
 
-            if (selected) {
-                graphics.fill(navX, rowY, navX + navWidth, rowY + NAV_ROW_HEIGHT - 3,
-                        SELECTED_COLOR);
-                graphics.fill(navX, rowY + 3, navX + 3, rowY + NAV_ROW_HEIGHT - 6,
-                        ACCENT_COLOR);
-            } else if (hovered) {
-                graphics.fill(navX, rowY, navX + navWidth, rowY + NAV_ROW_HEIGHT - 3,
-                        HOVER_COLOR);
+            float target = hovered || selected ? 1.0F : 0.0F;
+            hoverProgress[i] += (target - hoverProgress[i]) * 0.28F;
+            int sectionColor = SECTION_COLORS[i];
+            int background = selected
+                    ? lerpColor(SELECTED_COLOR, withAlpha(sectionColor, 0x35), hoverProgress[i])
+                    : lerpColor(SIDEBAR_COLOR, withAlpha(sectionColor, 0x48), hoverProgress[i]);
+            graphics.fill(navX, rowY, navX + navWidth, rowY + NAV_ROW_HEIGHT - 3, background);
+
+            if (selected || hoverProgress[i] > 0.03F) {
+                int glow = lerpColor(0x00000000, sectionColor, hoverProgress[i]);
+                graphics.fill(navX, rowY + 4, navX + 3, rowY + NAV_ROW_HEIGHT - 7, glow);
             }
 
-            int color = selected ? TEXT_COLOR : (hovered ? TEXT_COLOR : MUTED_COLOR);
+            if (pressedSection == i && System.currentTimeMillis() - pressStartedAt < 160L) {
+                graphics.fill(navX, rowY, navX + navWidth, rowY + NAV_ROW_HEIGHT - 3,
+                        withAlpha(sectionColor, 0x55));
+            }
+
+            int color = selected || hovered ? TEXT_COLOR : MUTED_COLOR;
             graphics.drawString(font, SECTIONS.get(i).title(), navX + 10, rowY + 8, color);
         }
     }
 
     private void renderBalanceOverview(GuiGraphics graphics, int x, int y, int right) {
         int cardBottom = Math.min(y + 126, top + panelHeight - 48);
-        graphics.fill(x, y, right, cardBottom, 0xFF222A37);
-        graphics.fill(x, y, x + 3, cardBottom, ACCENT_COLOR);
+        graphics.fill(x, y, right, cardBottom, 0xFF292D34);
+        drawBorder(graphics, x, y, right, cardBottom, 0xFF626A75);
+        graphics.fill(x, y, x + 3, cardBottom, SECTION_COLORS[0]);
         graphics.drawString(font, "ТЕКУЩИЙ БАЛАНС", x + 18, y + 16, MUTED_COLOR);
 
         switch (EconomyClientState.status()) {
@@ -193,7 +206,8 @@ public final class EconomyScreen extends Screen {
     private void renderSectionPlaceholder(
             GuiGraphics graphics, int x, int y, int right, int bottom) {
         int cardBottom = Math.min(y + 126, bottom - 48);
-        graphics.fill(x, y, right, cardBottom, 0xFF222A37);
+        graphics.fill(x, y, right, cardBottom, 0xFF292D34);
+        drawBorder(graphics, x, y, right, cardBottom, 0xFF626A75);
         graphics.drawString(font, "РАЗДЕЛ СОХРАНЁН В НАВИГАЦИИ",
                 x + 18, y + 20, ACCENT_COLOR);
         graphics.drawString(font, "Функциональность будет подключена к серверным данным.",
@@ -207,9 +221,54 @@ public final class EconomyScreen extends Screen {
         }
     }
 
+    private void drawHeaderControl(GuiGraphics graphics, int mouseX, int mouseY,
+                                   int x, int y, String label, boolean refresh) {
+        boolean hovered = mouseX >= x && mouseX < x + 22 && mouseY >= y && mouseY < y + 22;
+        int accent = refresh ? 0xFF65D6A0 : 0xFFFF8585;
+        graphics.fill(x, y, x + 22, y + 22,
+                hovered ? withAlpha(accent, 0x55) : 0xFF383D45);
+        drawBorder(graphics, x, y, x + 22, y + 22,
+                hovered ? accent : 0xFF777E88);
+        graphics.drawCenteredString(font, label, x + 11, y + 7,
+                hovered ? accent : TEXT_COLOR);
+    }
+
+    private static int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | (alpha << 24);
+    }
+
+    private static int lerpColor(int from, int to, float amount) {
+        float t = Math.max(0.0F, Math.min(1.0F, amount));
+        int a = (int) (((from >>> 24) & 255) + ((((to >>> 24) & 255) - ((from >>> 24) & 255)) * t));
+        int r = (int) (((from >>> 16) & 255) + ((((to >>> 16) & 255) - ((from >>> 16) & 255)) * t));
+        int g = (int) (((from >>> 8) & 255) + ((((to >>> 8) & 255) - ((from >>> 8) & 255)) * t));
+        int b = (int) ((from & 255) + (((to & 255) - (from & 255)) * t));
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    private static void drawBorder(GuiGraphics graphics, int left, int top,
+                                   int right, int bottom, int color) {
+        graphics.fill(left, top, right, top + 1, color);
+        graphics.fill(left, bottom - 1, right, bottom, color);
+        graphics.fill(left, top, left + 1, bottom, color);
+        graphics.fill(right - 1, top, right, bottom, color);
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
+            int right = left + panelWidth;
+            if (mouseY >= top + 14 && mouseY < top + 36) {
+                if (mouseX >= right - 66 && mouseX < right - 44) {
+                    EconomyClientNetwork.requestBalance();
+                    return true;
+                }
+                if (mouseX >= right - 36 && mouseX < right - 14) {
+                    onClose();
+                    return true;
+                }
+            }
+
             int navX = left + 10;
             int navY = top + 64;
             int navWidth = SIDEBAR_WIDTH - 20;
@@ -219,6 +278,8 @@ public final class EconomyScreen extends Screen {
                 if (mouseY >= navY && index >= 0 && index < SECTIONS.size()
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
                     activeSection = index;
+                    pressedSection = index;
+                    pressStartedAt = System.currentTimeMillis();
                     return true;
                 }
             }
