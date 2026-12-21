@@ -24,7 +24,15 @@ public sealed interface EconomyMessage permits
         EconomyMessage.ContractsResponse,
         EconomyMessage.RequestCreateContract,
         EconomyMessage.RequestContractAction,
-        EconomyMessage.ContractOperationResponse {
+        EconomyMessage.ContractOperationResponse,
+        EconomyMessage.RequestCosmeticsCollection,
+        EconomyMessage.CosmeticsCollectionResponse,
+        EconomyMessage.CosmeticEntry,
+        EconomyMessage.RequestCosmeticPurchase,
+        EconomyMessage.CosmeticPurchaseResponse,
+        EconomyMessage.RequestEquipCosmetic,
+        EconomyMessage.RequestUnequipCosmetic,
+        EconomyMessage.CosmeticEquipResponse {
 
     record RequestBalance() implements EconomyMessage { }
 
@@ -181,6 +189,52 @@ public sealed interface EconomyMessage permits
     }
     record ContractOperationResponse(String status, UUID contractId) implements EconomyMessage {
         public ContractOperationResponse { requireText(status, 32, "status"); Objects.requireNonNull(contractId, "contractId"); }
+    }
+
+
+    record RequestCosmeticsCollection() implements EconomyMessage { }
+
+    record CosmeticEntry(String accessoryId, boolean owned, boolean equipped) {
+        public CosmeticEntry {
+            requireText(accessoryId, 48, "accessoryId");
+        }
+    }
+
+    record CosmeticsCollectionResponse(List<CosmeticEntry> entries) implements EconomyMessage {
+        public CosmeticsCollectionResponse {
+            entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
+            if (entries.size() > 70) throw new IllegalArgumentException("Too many cosmetics.");
+            long equippedCount = entries.stream().filter(CosmeticEntry::equipped).count();
+            if (equippedCount > 1) throw new IllegalArgumentException("Only one cosmetic may be equipped.");
+        }
+    }
+
+    record RequestCosmeticPurchase(String accessoryId) implements EconomyMessage {
+        public RequestCosmeticPurchase { requireText(accessoryId, 48, "accessoryId"); }
+    }
+
+    record CosmeticPurchaseResponse(String status, String accessoryId, BigDecimal balance)
+            implements EconomyMessage {
+        public CosmeticPurchaseResponse {
+            requireText(status, 32, "status");
+            requireText(accessoryId, 48, "accessoryId");
+            if (balance != null && balance.signum() < 0)
+                throw new IllegalArgumentException("Balance cannot be negative.");
+        }
+    }
+
+    record RequestEquipCosmetic(String accessoryId) implements EconomyMessage {
+        public RequestEquipCosmetic { requireText(accessoryId, 48, "accessoryId"); }
+    }
+
+    record RequestUnequipCosmetic() implements EconomyMessage { }
+
+    record CosmeticEquipResponse(String status, String accessoryId) implements EconomyMessage {
+        public CosmeticEquipResponse {
+            requireText(status, 32, "status");
+            if (accessoryId != null && accessoryId.length() > 48)
+                throw new IllegalArgumentException("Invalid accessory id.");
+        }
     }
 
     private static void requireText(String value, int maxLength, String name) {
