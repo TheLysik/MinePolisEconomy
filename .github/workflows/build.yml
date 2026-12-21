@@ -28,7 +28,7 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Run tests and build all modules
-        run: gradle test build --no-daemon
+        run: gradle test build :client:buildMinePolisResourcePack --no-daemon
 
       - name: Upload JAR artifacts
         uses: actions/upload-artifact@v4
@@ -37,4 +37,11 @@ jobs:
           path: |
             server/build/libs/*.jar
             client/build/libs/*.jar
+          if-no-files-found: error
+
+      - name: Upload MinePolis Noir resource pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: minepolis-noir-resource-pack
+          path: client/build/distributions/MinePolis-Noir-1.21.1.zip
           if-no-files-found: error
