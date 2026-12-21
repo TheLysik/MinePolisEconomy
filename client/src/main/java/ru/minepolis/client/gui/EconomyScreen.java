@@ -658,17 +658,6 @@ public final class EconomyScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (activeSection == 1 && transferAmountFocused && !closing
-                && keyCode == GLFW.GLFW_KEY_BACKSPACE) {
-            if (!transferAmount.isEmpty()) transferAmount = transferAmount.substring(0, transferAmount.length() - 1);
-            transferConfirm = false;
-            return true;
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers);
-    }
-
-    @Override
     public void tick() {
         super.tick();
         if (closing && getAnimationProgress() <= 0.0F) {
