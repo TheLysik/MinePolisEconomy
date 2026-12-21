@@ -4,6 +4,8 @@ import org.bukkit.configuration.file.FileConfiguration;
 
 import java.math.BigDecimal;
 
+import static java.util.Objects.requireNonNull;
+
 /**
  * Immutable, validated settings used by the server economy.
  */
@@ -23,10 +25,8 @@ public record EconomySettings(
 
         String currencyName = config.getString("currency.name", DEFAULT_CURRENCY_NAME);
         String currencySymbol = config.getString("currency.symbol", DEFAULT_CURRENCY_SYMBOL);
-        double configuredBalance = config.getDouble(
-                "economy.starting-balance",
-                DEFAULT_STARTING_BALANCE.doubleValue()
-        );
+        Object configuredBalance = config.get("economy.starting-balance",
+                DEFAULT_STARTING_BALANCE);
         int decimalPlaces = config.getInt("economy.decimal-places", DEFAULT_DECIMAL_PLACES);
 
         if (currencyName == null || currencyName.isBlank()) {
@@ -35,14 +35,22 @@ public record EconomySettings(
         if (currencySymbol == null || currencySymbol.isBlank()) {
             throw new IllegalArgumentException("'currency.symbol' must not be empty.");
         }
-        if (!Double.isFinite(configuredBalance) || configuredBalance < 0) {
-            throw new IllegalArgumentException("'economy.starting-balance' must be a finite, non-negative number.");
-        }
         if (decimalPlaces < 0 || decimalPlaces > 4) {
             throw new IllegalArgumentException("'economy.decimal-places' must be between 0 and 4.");
         }
 
-        BigDecimal startingBalance = BigDecimal.valueOf(configuredBalance);
+        BigDecimal startingBalance;
+        try {
+            startingBalance = new BigDecimal(requireNonNull(configuredBalance,
+                    "'economy.starting-balance' must not be null.").toString());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(
+                    "'economy.starting-balance' must be a valid decimal number.", exception);
+        }
+
+        if (startingBalance.signum() < 0) {
+            throw new IllegalArgumentException("'economy.starting-balance' must not be negative.");
+        }
         if (startingBalance.stripTrailingZeros().scale() > decimalPlaces) {
             throw new IllegalArgumentException(
                     "'economy.starting-balance' has more decimal places than 'economy.decimal-places'."
