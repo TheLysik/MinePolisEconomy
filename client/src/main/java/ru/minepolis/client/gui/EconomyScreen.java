@@ -30,13 +30,21 @@ import org.lwjgl.glfw.GLFW;
 public final class EconomyScreen extends Screen {
 
     private static final ResourceLocation UI_FONT = ResourceLocation.fromNamespaceAndPath("minepolis_client", "inter");
-    private static final int PANEL_COLOR = CARD_COLOR;
-    private static final int HEADER_COLOR = HEADER_COLOR;
-    private static final int SIDEBAR_COLOR = SIDEBAR_COLOR;
-    private static final int ACCENT_COLOR = 0xFF9BCBFF;
-    private static final int TEXT_COLOR = 0xFFF4F5F7;
-    private static final int MUTED_COLOR = 0xFFB0B5BE;
-        private static final int BORDER_COLOR = BORDER_COLOR;
+    // Calm graphite palette: low-contrast surfaces, restrained borders and a soft mint accent.
+    private static final int PANEL_COLOR = 0xFF151C25;
+    private static final int HEADER_COLOR = 0xFF1B2430;
+    private static final int SIDEBAR_COLOR = 0xFF121922;
+    private static final int CARD_COLOR = 0xFF202B36;
+    private static final int NAV_SELECTED_COLOR = 0xFF263540;
+    private static final int DIVIDER_COLOR = 0xFF303D49;
+    private static final int ACCENT_COLOR = 0xFF91D8C6;
+    private static final int TEXT_COLOR = 0xFFE7EEF2;
+    private static final int MUTED_COLOR = 0xFF9BAAB6;
+    private static final int MUTED_SUBTLE_COLOR = 0xFF748390;
+    private static final int BORDER_COLOR = 0xFF3A4855;
+    private static final int BORDER_MUTED_COLOR = 0xFF35414C;
+    private static final int SUCCESS_COLOR = 0xFF8ACDB0;
+    private static final int DANGER_COLOR = 0xFFE18F98;
     private static final int[] SECTION_COLORS = {
             SUCCESS_COLOR, 0xFF8DBBEA, 0xFFE3C38E, 0xFFB6A3DF, SUCCESS_COLOR,
             0xFFD69CBF, 0xFF8DBBEA, 0xFFE3C38E, 0xFFB6A3DF
