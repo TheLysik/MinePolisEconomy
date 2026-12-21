@@ -1,6 +1,9 @@
 package ru.minepolis.client.cosmetics;
 
 import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -38,25 +41,94 @@ public final class CosmeticRenderHandler {
         AccessoryDefinition definition = AccessoryCatalog.find(accessoryId).orElse(null);
         if (definition == null) return;
 
-        ItemStack model = CosmeticPreviewItems.iconFor(definition);
-        var pose = event.getPoseStack();
-        pose.pushPose();
-        switch (definition.type()) {
-            case HEAD -> pose.translate(0.0D, 1.72D, 0.0D);
-            case BACK -> pose.translate(0.0D, 1.02D, 0.28D);
-            case PET -> pose.translate(0.34D, 1.34D, 0.0D);
-            case HAND -> pose.translate(0.38D, 1.02D, 0.0D);
-            case ORBITAL -> pose.translate(0.0D, 1.28D, 0.22D);
-            case AURA, PARTICLE_EFFECT -> pose.translate(0.0D, 0.92D, 0.0D);
-            case TRAIL -> pose.translate(0.0D, 0.18D, 0.0D);
+        if (definition.type() == AccessoryType.AURA
+                || definition.type() == AccessoryType.PARTICLE_EFFECT
+                || definition.type() == AccessoryType.ORBITAL
+                || definition.type() == AccessoryType.TRAIL) {
+            renderAnimatedEffect(event, definition.type());
+        } else {
+            ItemStack model = CosmeticPreviewItems.iconFor(definition);
+            var pose = event.getPoseStack();
+            pose.pushPose();
+            switch (definition.type()) {
+                case HEAD -> pose.translate(0.0D, 1.72D, 0.0D);
+                case BACK -> pose.translate(0.0D, 1.02D, 0.28D);
+                case PET -> pose.translate(0.34D, 1.34D, 0.0D);
+                case HAND -> pose.translate(0.38D, 1.02D, 0.0D);
+                case ORBITAL, AURA, PARTICLE_EFFECT, TRAIL -> { }
+            }
+            float scale = definition.type() == AccessoryType.BACK ? 0.55F : 0.34F;
+            pose.scale(scale, scale, scale);
+            minecraft.getItemRenderer().renderStatic(
+                    model, ItemDisplayContext.GROUND, event.getPackedLight(), OverlayTexture.NO_OVERLAY,
+                    pose, event.getMultiBufferSource(), minecraft.level, 0);
+            pose.popPose();
         }
-        float scale = definition.type() == AccessoryType.BACK ? 0.55F : 0.34F;
-        pose.scale(scale, scale, scale);
-        minecraft.getItemRenderer().renderStatic(
-                model, ItemDisplayContext.GROUND, event.getPackedLight(), OverlayTexture.NO_OVERLAY,
-                pose, event.getMultiBufferSource(), minecraft.level, 0);
-        pose.popPose();
         renderedThisFrame++;
+    }
+
+    /**
+     * Procedural, animated aura/orbit/trail geometry. These effect categories never
+     * render a vanilla item icon: they use layered elliptical ribbons and moving sparks.
+     */
+    private static void renderAnimatedEffect(RenderPlayerEvent.Post event, AccessoryType type) {
+        PoseStack poseStack = event.getPoseStack();
+        poseStack.pushPose();
+        PoseStack.Pose pose = poseStack.last();
+        VertexConsumer lines = event.getMultiBufferSource().getBuffer(RenderType.lines());
+        float time = (net.minecraft.Util.getMillis() % 60000L) / 1000.0F;
+        int layers = type == AccessoryType.AURA ? 3 : 2;
+        int segments = 48;
+
+        for (int layer = 0; layer < layers; layer++) {
+            float radius = 0.38F + layer * 0.13F;
+            float baseY = 0.12F + layer * 0.42F;
+            float direction = (layer % 2 == 0) ? 1.0F : -0.72F;
+            float phase = time * direction * (type == AccessoryType.TRAIL ? 1.8F : 1.1F)
+                    + layer * 1.7F;
+
+            for (int i = 0; i < segments; i++) {
+                float a0 = (float) (Math.PI * 2.0D * i / segments) + phase;
+                float a1 = (float) (Math.PI * 2.0D * (i + 1) / segments) + phase;
+                float yWave0 = (float) Math.sin(a0 * 2.0F + time * 1.6F) * 0.045F;
+                float yWave1 = (float) Math.sin(a1 * 2.0F + time * 1.6F) * 0.045F;
+                float x0 = (float) Math.cos(a0) * radius;
+                float z0 = (float) Math.sin(a0) * radius;
+                float x1 = (float) Math.cos(a1) * radius;
+                float z1 = (float) Math.sin(a1) * radius;
+                int alpha = Math.max(70, 205 - layer * 48);
+
+                lines.addVertex(pose, x0, baseY + yWave0, z0)
+                        .setColor(238, 238, 248, alpha).setNormal(pose, 0.0F, 1.0F, 0.0F);
+                lines.addVertex(pose, x1, baseY + yWave1, z1)
+                        .setColor(238, 238, 248, alpha).setNormal(pose, 0.0F, 1.0F, 0.0F);
+            }
+        }
+
+        // Six orbiting sparks make the effect visibly move instead of reading as a static ring.
+        for (int i = 0; i < 6; i++) {
+            float angle = time * (i % 2 == 0 ? 1.35F : -0.9F) + (float) (Math.PI * 2.0D * i / 6.0D);
+            float radius = 0.48F + (i % 3) * 0.10F;
+            float x = (float) Math.cos(angle) * radius;
+            float z = (float) Math.sin(angle) * radius;
+            float y = 0.22F + (i % 3) * 0.48F
+                    + (float) Math.sin(time * 2.0F + i) * 0.08F;
+            float size = 0.035F;
+
+            addLine(lines, pose, x - size, y, z, x + size, y, z);
+            addLine(lines, pose, x, y - size, z, x, y + size, z);
+            addLine(lines, pose, x, y, z - size, x, y, z + size);
+        }
+        poseStack.popPose();
+    }
+
+    private static void addLine(VertexConsumer lines, PoseStack.Pose pose,
+                                float x0, float y0, float z0,
+                                float x1, float y1, float z1) {
+        lines.addVertex(pose, x0, y0, z0).setColor(255, 255, 255, 230)
+                .setNormal(pose, 0.0F, 1.0F, 0.0F);
+        lines.addVertex(pose, x1, y1, z1).setColor(255, 255, 255, 230)
+                .setNormal(pose, 0.0F, 1.0F, 0.0F);
     }
 
     /** Called after the entity pass; resets the strict per-frame render budget. */
