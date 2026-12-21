@@ -5,6 +5,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
+import ru.minepolis.common.CurrencyFormatter;
 import ru.minepolis.economy.EconomySettings;
 import ru.minepolis.economy.MinePolisEconomy;
 import ru.minepolis.economy.account.AccountOperationResult;
@@ -123,9 +124,9 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
 
             if (result.successful()) {
                 String action = deposit ? "Начислено" : "Снято";
-                sender.sendMessage("§a" + action + " §f" + formatAmount(amount)
+                sender.sendMessage("§a" + action + " §f" + formatMoney(amount)
                         + " §aигроку §f" + target.getName() + "§a. Новый баланс: §f"
-                        + formatBalance(result.account().balance()));
+                        + formatBalance(result.account().balance()) + " " + currencyName(result.account().balance()));
                 if (target.isOnline() && !target.equals(sender)) {
                     target.sendMessage("§eТвой баланс изменён администратором. Новый баланс: §f"
                             + formatBalance(result.account().balance()));
@@ -180,11 +181,11 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
             if (result.successful()) {
                 sender.sendMessage("§aТы перевёл §f" + formatAmount(amount) + " §aигроку §f"
                         + recipient.getName() + "§a. Остаток: §f"
-                        + formatBalance(result.senderAccount().balance()));
+                        + formatBalance(result.senderAccount().balance()) + " " + currencyName(result.senderAccount().balance()));
                 if (recipient.isOnline()) {
                     recipient.sendMessage("§aИгрок §f" + player.getName() + " §aперевёл тебе §f"
                             + formatAmount(amount) + "§a. Баланс: §f"
-                            + formatBalance(result.recipientAccount().balance()));
+                            + formatBalance(result.recipientAccount().balance()) + " " + currencyName(result.recipientAccount().balance()));
                 }
                 return;
             }
@@ -256,11 +257,15 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
         EconomySettings settings = plugin.getEconomySettings();
         sender.sendMessage("§d§lMinePolis §8» §fБаланс §d" + playerName + "§f: "
                 + settings.currencySymbol() + " " + formatBalance(account.balance())
-                + " §7" + settings.currencyName());
+                + " §7" + currencyName(account.balance()));
     }
 
-    private String formatAmount(BigDecimal amount) {
-        return amount.setScale(plugin.getEconomySettings().decimalPlaces()).toPlainString();
+    private String formatMoney(BigDecimal amount) {
+        return formatBalance(amount) + " " + currencyName(amount);
+    }
+
+    private String currencyName(BigDecimal amount) {
+        return CurrencyFormatter.formatName(amount, plugin.getEconomySettings().currencyName());
     }
 
     private String formatBalance(BigDecimal amount) {
