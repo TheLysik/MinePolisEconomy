@@ -8,6 +8,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import ru.minepolis.common.EconomyProtocol;
 import ru.minepolis.economy.account.AccountService;
 import ru.minepolis.economy.command.EconomyCommand;
+import ru.minepolis.economy.cosmetics.MySqlCosmeticsRepository;
 import ru.minepolis.economy.account.MySqlAccountRepository;
 import ru.minepolis.economy.listener.PlayerJoinListener;
 import ru.minepolis.economy.network.EconomyPluginMessageListener;
@@ -23,6 +24,7 @@ public final class MinePolisEconomy extends JavaPlugin {
     private EconomySettings economySettings;
     private volatile AccountService accountService;
     private volatile MySqlAccountRepository accountRepository;
+    private volatile MySqlCosmeticsRepository cosmeticsRepository;
     private ExecutorService databaseExecutor;
     private CompletableFuture<MySqlAccountRepository> databaseStartup;
     private volatile boolean shuttingDown;
@@ -75,9 +77,15 @@ public final class MinePolisEconomy extends JavaPlugin {
                 .thenCompose(dataSource -> {
                     MySqlAccountRepository repository =
                             new MySqlAccountRepository(dataSource, databaseExecutor, true);
+                    MySqlCosmeticsRepository cosmetics =
+                            new MySqlCosmeticsRepository(dataSource, databaseExecutor);
 
                     return repository.initializeSchema()
-                            .thenApply(ignored -> repository)
+                            .thenCompose(ignored -> cosmetics.initializeSchema())
+                            .thenApply(ignored -> {
+                                cosmeticsRepository = cosmetics;
+                                return repository;
+                            })
                             .whenComplete((readyRepository, error) -> {
                                 if (error != null) {
                                     repository.close();
@@ -166,10 +174,19 @@ public final class MinePolisEconomy extends JavaPlugin {
         return service;
     }
 
+    public MySqlCosmeticsRepository getCosmeticsRepository() {
+        MySqlCosmeticsRepository repository = cosmeticsRepository;
+        if (repository == null) {
+            throw new IllegalStateException("The cosmetics database is not ready yet.");
+        }
+        return repository;
+    }
+
     @Override
     public void onDisable() {
         shuttingDown = true;
         accountService = null;
+        cosmeticsRepository = null;
 
         getServer().getMessenger().unregisterIncomingPluginChannel(this);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
