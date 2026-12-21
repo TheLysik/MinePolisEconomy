@@ -13,6 +13,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import org.lwjgl.glfw.GLFW;
 import ru.minepolis.client.gui.EconomyScreen;
+import ru.minepolis.client.cosmetics.CosmeticRenderHandler;
+import ru.minepolis.client.network.CosmeticsClientState;
 import ru.minepolis.client.network.EconomyClientNetwork;
 import ru.minepolis.client.network.EconomyClientState;
 import ru.minepolis.client.network.EconomyRequestPayload;
@@ -30,12 +32,20 @@ public final class MinePolisClient {
             GLFW.GLFW_KEY_M,
             "key.categories.misc"
     );
+    private static final KeyMapping TOGGLE_COSMETICS = new KeyMapping(
+            "key.minepolis.toggle_cosmetics",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_O,
+            "key.categories.misc"
+    );
 
     public MinePolisClient(IEventBus modEventBus) {
         modEventBus.addListener(this::registerKeyMappings);
         modEventBus.addListener(this::registerPayloads);
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onClientLoggingOut);
+        NeoForge.EVENT_BUS.addListener(CosmeticRenderHandler::onRenderPlayer);
+        NeoForge.EVENT_BUS.addListener(CosmeticRenderHandler::onRenderLevelStage);
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
@@ -54,10 +64,12 @@ public final class MinePolisClient {
 
     private void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         EconomyClientState.reset();
+        CosmeticsClientState.reset();
     }
 
     private void registerKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(OPEN_ECONOMY);
+        event.register(TOGGLE_COSMETICS);
     }
 
     private void onClientTick(ClientTickEvent.Post event) {
@@ -68,6 +80,15 @@ public final class MinePolisClient {
                 minecraft.setScreen(new EconomyScreen());
             } else if (minecraft.screen instanceof EconomyScreen screen) {
                 screen.requestClose();
+            }
+        }
+        while (TOGGLE_COSMETICS.consumeClick()) {
+            boolean visible = CosmeticsClientState.toggleVisibility();
+            if (minecraft.player != null) {
+                minecraft.player.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal(visible
+                                ? "§aЧужие аксессуары включены"
+                                : "§eЧужие аксессуары скрыты"), true);
             }
         }
     }

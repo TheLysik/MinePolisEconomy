@@ -4,10 +4,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import ru.minepolis.common.EconomyMessage;
 import ru.minepolis.common.EconomyProtocol;
 import ru.minepolis.common.CurrencyFormatter;
+import ru.minepolis.common.cosmetics.AccessoryCatalog;
 import ru.minepolis.economy.EconomySettings;
 import ru.minepolis.economy.MinePolisEconomy;
 import ru.minepolis.economy.account.AccountService;
@@ -54,7 +56,11 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 && !(decoded instanceof EconomyMessage.RequestBankOperation)
                 && !(decoded instanceof EconomyMessage.RequestContracts)
                 && !(decoded instanceof EconomyMessage.RequestCreateContract)
-                && !(decoded instanceof EconomyMessage.RequestContractAction)) return;
+                && !(decoded instanceof EconomyMessage.RequestContractAction)
+                && !(decoded instanceof EconomyMessage.RequestCosmeticsCollection)
+                && !(decoded instanceof EconomyMessage.RequestCosmeticPurchase)
+                && !(decoded instanceof EconomyMessage.RequestEquipCosmetic)
+                && !(decoded instanceof EconomyMessage.RequestUnequipCosmetic)) return;
 
         UUID playerId = player.getUniqueId();
         long now = System.nanoTime();
@@ -102,6 +108,17 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
             handleContractCreate(player, request, service);
         } else if (decoded instanceof EconomyMessage.RequestContractAction request) {
             handleContractAction(player, request, service);
+        } else if (decoded instanceof EconomyMessage.RequestCosmeticsCollection) {
+            handleCosmeticsCollection(player);
+        } else if (decoded instanceof EconomyMessage.RequestCosmeticPurchase request) {
+            handleCosmeticPurchase(player, request.accessoryId());
+        } else if (decoded instanceof EconomyMessage.RequestEquipCosmetic request) {
+            handleCosmeticEquip(player, request.accessoryId());
+        } else if (decoded instanceof EconomyMessage.RequestUnequipCosmetic) {
+            plugin.getCosmeticsRepository().unequip(playerId).whenComplete((ignored, error) -> {
+                sendCosmeticEquipResult(player, error == null ? "SUCCESS" : "FAILED", null);
+                if (error == null) broadcastCosmeticState(playerId, null);
+            });
         } else if (decoded instanceof EconomyMessage.RequestHistory request) {
             int page = request.page();
             int offset;
@@ -121,6 +138,77 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
     }
 
 
+
+
+    private void handleCosmeticsCollection(Player player) {
+        UUID playerId = player.getUniqueId();
+        plugin.getCosmeticsRepository().load(playerId).whenComplete((snapshot, error) -> {
+            if (error != null || snapshot == null) {
+                if (error != null) plugin.getLogger().log(Level.WARNING,
+                        "Could not load cosmetics for " + playerId, error);
+                sendError(player, "cosmetics_unavailable");
+                return;
+            }
+            broadcastCosmeticState(playerId, snapshot.equippedAccessoryId());
+            java.util.Set<String> owned = new java.util.HashSet<>(snapshot.ownedAccessoryIds());
+            List<EconomyMessage.CosmeticEntry> entries = AccessoryCatalog.all().stream()
+                    .map(item -> new EconomyMessage.CosmeticEntry(item.id(), owned.contains(item.id()),
+                            item.id().equals(snapshot.equippedAccessoryId())))
+                    .toList();
+            sendResponse(player, EconomyProtocol.encode(new EconomyMessage.CosmeticsCollectionResponse(entries)));
+        });
+    }
+
+    private void handleCosmeticPurchase(Player player, String accessoryId) {
+        var definition = AccessoryCatalog.find(accessoryId);
+        if (definition.isEmpty()) {
+            sendCosmeticPurchaseResult(player, "UNKNOWN_ACCESSORY", accessoryId, null);
+            return;
+        }
+        plugin.getCosmeticsRepository().purchase(player.getUniqueId(), accessoryId,
+                definition.get().priceInArcons()).whenComplete((result, error) -> {
+            if (error != null || result == null) {
+                if (error != null) plugin.getLogger().log(Level.WARNING,
+                        "Cosmetic purchase failed for " + player.getUniqueId(), error);
+                sendCosmeticPurchaseResult(player, "FAILED", accessoryId, null);
+                return;
+            }
+            sendCosmeticPurchaseResult(player, result.status().name(), accessoryId, result.balance());
+            if (result.status() == ru.minepolis.economy.cosmetics.MySqlCosmeticsRepository.PurchaseStatus.SUCCESS) {
+                // Refresh the client's authoritative collection after a successful purchase.
+                handleCosmeticsCollection(player);
+            }
+        });
+    }
+
+    private void handleCosmeticEquip(Player player, String accessoryId) {
+        if (!AccessoryCatalog.contains(accessoryId)) {
+            sendCosmeticEquipResult(player, "UNKNOWN_ACCESSORY", accessoryId);
+            return;
+        }
+        plugin.getCosmeticsRepository().equip(player.getUniqueId(), accessoryId).whenComplete((status, error) -> {
+            if (error != null || status == null) {
+                if (error != null) plugin.getLogger().log(Level.WARNING,
+                        "Could not equip cosmetic for " + player.getUniqueId(), error);
+                sendCosmeticEquipResult(player, "FAILED", accessoryId);
+                return;
+            }
+            sendCosmeticEquipResult(player, status.name(), accessoryId);
+            if (status == ru.minepolis.economy.cosmetics.MySqlCosmeticsRepository.EquipStatus.SUCCESS) {
+                handleCosmeticsCollection(player);
+                broadcastCosmeticState(player.getUniqueId(), accessoryId);
+            }
+        });
+    }
+
+    private void sendCosmeticPurchaseResult(Player player, String status, String accessoryId, BigDecimal balance) {
+        sendResponse(player, EconomyProtocol.encode(
+                new EconomyMessage.CosmeticPurchaseResponse(status, accessoryId, balance)));
+    }
+
+    private void sendCosmeticEquipResult(Player player, String status, String accessoryId) {
+        sendResponse(player, EconomyProtocol.encode(new EconomyMessage.CosmeticEquipResponse(status, accessoryId)));
+    }
 
     private void handleContractsList(Player player, int filter, AccountService service) {
         UUID playerId = player.getUniqueId();
@@ -358,6 +446,39 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         }
     }
 
+
+    private void broadcastCosmeticState(UUID playerId, String accessoryId) {
+        byte[] payload = EconomyProtocol.encode(new EconomyMessage.CosmeticPlayerState(playerId, accessoryId));
+        for (Player online : plugin.getServer().getOnlinePlayers()) {
+            if (online.isOnline()) online.sendPluginMessage(plugin, EconomyProtocol.RESPONSE_CHANNEL, payload);
+        }
+    }
+
     @EventHandler
-    public void onPlayerQuit(PlayerQuitEvent event) { lastRequests.remove(event.getPlayer().getUniqueId()); }
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        final ru.minepolis.economy.cosmetics.MySqlCosmeticsRepository repository;
+        try {
+            repository = plugin.getCosmeticsRepository();
+        } catch (IllegalStateException databaseNotReady) {
+            // The player can join while asynchronous database startup is still running.
+            // Their collection request will synchronize the equipped state later.
+            return;
+        }
+        repository.load(player.getUniqueId()).whenComplete((snapshot, error) -> {
+            if (error != null || snapshot == null) {
+                if (error != null) plugin.getLogger().log(Level.WARNING,
+                        "Could not restore equipped cosmetic for " + player.getUniqueId(), error);
+                return;
+            }
+            broadcastCosmeticState(player.getUniqueId(), snapshot.equippedAccessoryId());
+        });
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        lastRequests.remove(playerId);
+        broadcastCosmeticState(playerId, null);
+    }
 }

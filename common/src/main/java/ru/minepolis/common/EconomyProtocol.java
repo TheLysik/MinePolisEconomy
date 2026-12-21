@@ -33,6 +33,14 @@ public final class EconomyProtocol {
     private static final int REQUEST_CREATE_CONTRACT = 16;
     private static final int REQUEST_CONTRACT_ACTION = 17;
     private static final int CONTRACT_OPERATION_RESPONSE = 18;
+    private static final int REQUEST_COSMETICS_COLLECTION = 19;
+    private static final int COSMETICS_COLLECTION_RESPONSE = 20;
+    private static final int REQUEST_COSMETIC_PURCHASE = 21;
+    private static final int COSMETIC_PURCHASE_RESPONSE = 22;
+    private static final int REQUEST_EQUIP_COSMETIC = 23;
+    private static final int REQUEST_UNEQUIP_COSMETIC = 24;
+    private static final int COSMETIC_EQUIP_RESPONSE = 25;
+    private static final int COSMETIC_PLAYER_STATE = 26;
 
     private EconomyProtocol() { }
 
@@ -90,6 +98,40 @@ public final class EconomyProtocol {
                 } else if (message instanceof EconomyMessage.ContractOperationResponse response) {
                     out.writeByte(CONTRACT_OPERATION_RESPONSE);
                     writeString(out, response.status(), 32); writeUuid(out, response.contractId());
+                } else if (message instanceof EconomyMessage.RequestCosmeticsCollection) {
+                    out.writeByte(REQUEST_COSMETICS_COLLECTION);
+                } else if (message instanceof EconomyMessage.CosmeticsCollectionResponse response) {
+                    out.writeByte(COSMETICS_COLLECTION_RESPONSE);
+                    out.writeByte(response.entries().size());
+                    for (EconomyMessage.CosmeticEntry entry : response.entries()) {
+                        writeString(out, entry.accessoryId(), 48);
+                        out.writeBoolean(entry.owned());
+                        out.writeBoolean(entry.equipped());
+                    }
+                } else if (message instanceof EconomyMessage.RequestCosmeticPurchase request) {
+                    out.writeByte(REQUEST_COSMETIC_PURCHASE);
+                    writeString(out, request.accessoryId(), 48);
+                } else if (message instanceof EconomyMessage.CosmeticPurchaseResponse response) {
+                    out.writeByte(COSMETIC_PURCHASE_RESPONSE);
+                    writeString(out, response.status(), 32);
+                    writeString(out, response.accessoryId(), 48);
+                    out.writeBoolean(response.balance() != null);
+                    if (response.balance() != null) writeString(out, response.balance().toPlainString(), 32);
+                } else if (message instanceof EconomyMessage.RequestEquipCosmetic request) {
+                    out.writeByte(REQUEST_EQUIP_COSMETIC);
+                    writeString(out, request.accessoryId(), 48);
+                } else if (message instanceof EconomyMessage.RequestUnequipCosmetic) {
+                    out.writeByte(REQUEST_UNEQUIP_COSMETIC);
+                } else if (message instanceof EconomyMessage.CosmeticEquipResponse response) {
+                    out.writeByte(COSMETIC_EQUIP_RESPONSE);
+                    writeString(out, response.status(), 32);
+                    out.writeBoolean(response.accessoryId() != null);
+                    if (response.accessoryId() != null) writeString(out, response.accessoryId(), 48);
+                } else if (message instanceof EconomyMessage.CosmeticPlayerState state) {
+                    out.writeByte(COSMETIC_PLAYER_STATE);
+                    writeUuid(out, state.playerId());
+                    out.writeBoolean(state.accessoryId() != null);
+                    if (state.accessoryId() != null) writeString(out, state.accessoryId(), 48);
                 } else if (message instanceof EconomyMessage.BalanceResponse response) {
                     out.writeByte(BALANCE_RESPONSE);
                     writeString(out, response.balance().toPlainString(), 32);
@@ -188,6 +230,28 @@ public final class EconomyProtocol {
                         readString(in, 320), readString(in, 500), readString(in, 32));
                 case REQUEST_CONTRACT_ACTION -> new EconomyMessage.RequestContractAction(readUuid(in), readString(in, 16));
                 case CONTRACT_OPERATION_RESPONSE -> new EconomyMessage.ContractOperationResponse(readString(in, 32), readUuid(in));
+                case REQUEST_COSMETICS_COLLECTION -> new EconomyMessage.RequestCosmeticsCollection();
+                case COSMETICS_COLLECTION_RESPONSE -> {
+                    int count = in.readUnsignedByte();
+                    if (count > 70) throw new IllegalArgumentException("Too many cosmetics.");
+                    ArrayList<EconomyMessage.CosmeticEntry> entries = new ArrayList<>(count);
+                    for (int i = 0; i < count; i++) {
+                        entries.add(new EconomyMessage.CosmeticEntry(readString(in, 48), in.readBoolean(), in.readBoolean()));
+                    }
+                    yield new EconomyMessage.CosmeticsCollectionResponse(entries);
+                }
+                case REQUEST_COSMETIC_PURCHASE -> new EconomyMessage.RequestCosmeticPurchase(readString(in, 48));
+                case COSMETIC_PURCHASE_RESPONSE -> {
+                    String status = readString(in, 32), id = readString(in, 48);
+                    BigDecimal balance = in.readBoolean() ? parseDecimal(readString(in, 32)) : null;
+                    yield new EconomyMessage.CosmeticPurchaseResponse(status, id, balance);
+                }
+                case REQUEST_EQUIP_COSMETIC -> new EconomyMessage.RequestEquipCosmetic(readString(in, 48));
+                case REQUEST_UNEQUIP_COSMETIC -> new EconomyMessage.RequestUnequipCosmetic();
+                case COSMETIC_EQUIP_RESPONSE -> new EconomyMessage.CosmeticEquipResponse(
+                        readString(in, 32), in.readBoolean() ? readString(in, 48) : null);
+                case COSMETIC_PLAYER_STATE -> new EconomyMessage.CosmeticPlayerState(
+                        readUuid(in), in.readBoolean() ? readString(in, 48) : null);
                 case BALANCE_RESPONSE -> new EconomyMessage.BalanceResponse(
                         parseDecimal(readString(in, 32)), readString(in, 48), readString(in, 12), in.readUnsignedByte());
                 case ERROR_RESPONSE -> new EconomyMessage.ErrorResponse(readString(in, 64));

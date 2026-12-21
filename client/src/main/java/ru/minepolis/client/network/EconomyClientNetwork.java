@@ -101,6 +101,39 @@ public final class EconomyClientNetwork {
         }
     }
 
+    public static void requestCosmeticsCollection() {
+        if (Minecraft.getInstance().getConnection() == null) {
+            CosmeticsClientState.setStatus("not_connected");
+            return;
+        }
+        CosmeticsClientState.setLoading();
+        send(new EconomyMessage.RequestCosmeticsCollection(), 9);
+    }
+
+    public static void purchaseCosmetic(String accessoryId) {
+        if (Minecraft.getInstance().getConnection() == null) {
+            CosmeticsClientState.setStatus("not_connected");
+            return;
+        }
+        send(new EconomyMessage.RequestCosmeticPurchase(accessoryId), 9);
+    }
+
+    public static void equipCosmetic(String accessoryId) {
+        if (Minecraft.getInstance().getConnection() == null) {
+            CosmeticsClientState.setStatus("not_connected");
+            return;
+        }
+        send(new EconomyMessage.RequestEquipCosmetic(accessoryId), 9);
+    }
+
+    public static void unequipCosmetic() {
+        if (Minecraft.getInstance().getConnection() == null) {
+            CosmeticsClientState.setStatus("not_connected");
+            return;
+        }
+        send(new EconomyMessage.RequestUnequipCosmetic(), 9);
+    }
+
     private static void send(EconomyMessage message, int requestType) {
         try {
             PacketDistributor.sendToServer(new EconomyRequestPayload(EconomyProtocol.encode(message)));
@@ -113,6 +146,7 @@ public final class EconomyClientNetwork {
                 case 5 -> EconomyClientState.setBankOperationError("server_channel_unavailable");
                 case 6 -> EconomyClientState.setContractsError("server_channel_unavailable");
                 case 7, 8 -> EconomyClientState.setContractOperation("server_channel_unavailable");
+                case 9 -> CosmeticsClientState.setStatus("server_channel_unavailable");
                 default -> EconomyClientState.setError("server_channel_unavailable");
             }
         }
@@ -147,7 +181,19 @@ public final class EconomyClientNetwork {
         } else if (message instanceof EconomyMessage.BankOperationResponse response) {
             EconomyClientState.setBankOperationResult(response.status(), response.amount(),
                     response.walletBalance(), response.bankBalance());
+        } else if (message instanceof EconomyMessage.CosmeticsCollectionResponse response) {
+            CosmeticsClientState.setEntries(response.entries());
+        } else if (message instanceof EconomyMessage.CosmeticPurchaseResponse response) {
+            CosmeticsClientState.setStatus(response.status());
+            if (response.balance() != null) {
+                EconomyClientState.updateBalance(response.balance());
+            }
+        } else if (message instanceof EconomyMessage.CosmeticEquipResponse response) {
+            CosmeticsClientState.setStatus(response.status());
+        } else if (message instanceof EconomyMessage.CosmeticPlayerState state) {
+            CosmeticsClientState.setPlayerAccessory(state.playerId(), state.accessoryId());
         } else if (message instanceof EconomyMessage.ErrorResponse response) {
+            if (CosmeticsClientState.loading()) CosmeticsClientState.setStatus(response.code());
             if (EconomyClientState.historyStatus() == EconomyClientState.HistoryStatus.LOADING)
                 EconomyClientState.setHistoryError(response.code());
             else if (EconomyClientState.playersStatus() == EconomyClientState.PlayersStatus.LOADING)

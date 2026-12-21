@@ -86,8 +86,11 @@ public final class EconomyScreen extends Screen {
     private String contractDescription = "";
     private String contractReward = "";
 
-    public EconomyScreen() {
+    public EconomyScreen() { this(0); }
+
+    public EconomyScreen(int initialSection) {
         super(Component.literal("MinePolis"));
+        this.activeSection = Math.max(0, Math.min(initialSection, SECTIONS.size() - 1));
     }
 
     @Override
@@ -539,14 +542,22 @@ public final class EconomyScreen extends Screen {
         int cardBottom = Math.min(y + 104, bottom - 38);
         graphics.fill(x, y, right, cardBottom, 0xFF050505);
         drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
-        graphics.drawString(font, "СКОРО",
-                x + 14, y + 18, ACCENT_COLOR);
-        graphics.drawString(font, "Этот раздел готовится к запуску.",
-                x + 14, y + 42, TEXT_COLOR);
-
-        if (activeSection == 7) {
-            graphics.drawString(font, "СХЕМА МЕТРО",
-                    x + 14, y + 78, TEXT_COLOR);
+        if (activeSection == 5 || activeSection == 6) {
+            graphics.drawString(font, activeSection == 5 ? "МАГАЗИН АКСЕССУАРОВ" : "МОЯ КОЛЛЕКЦИЯ",
+                    x + 14, y + 18, ACCENT_COLOR);
+            graphics.drawString(font, activeSection == 5
+                    ? "Выбирайте эффекты и аксессуары для своего персонажа."
+                    : "Просматривайте приобретённые и экипированные аксессуары.",
+                    x + 14, y + 42, TEXT_COLOR);
+            graphics.drawString(font, "Нажмите на раздел слева, чтобы открыть.",
+                    x + 14, y + 78, MUTED_COLOR);
+        } else {
+            graphics.drawString(font, "СКОРО", x + 14, y + 18, ACCENT_COLOR);
+            graphics.drawString(font, "Этот раздел готовится к запуску.",
+                    x + 14, y + 42, TEXT_COLOR);
+            if (activeSection == 7) {
+                graphics.drawString(font, "СХЕМА МЕТРО", x + 14, y + 78, TEXT_COLOR);
+            }
         }
     }
 
@@ -848,6 +859,10 @@ public final class EconomyScreen extends Screen {
                 int index = (int) ((mouseY - navY) / NAV_ROW_HEIGHT);
                 if (index >= 0 && index < SECTIONS.size()
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
+                    if (index == 5 || index == 6) {
+                        Minecraft.getInstance().setScreen(new CosmeticsScreen(index == 6));
+                        return true;
+                    }
                     if (activeSection == 2 && index != 2) bankAmountFocused = false;
                     activeSection = index;
                     if (activeSection == 8) EconomyClientNetwork.requestHistory(0);
