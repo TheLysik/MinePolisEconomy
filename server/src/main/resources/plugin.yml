@@ -14,3 +14,17 @@ commands:
     description: Opens the MinePolis economy interface.
     usage: /minepolis
     aliases: [mp]
+
+  eco:
+    description: Player and admin economy commands.
+    usage: /eco
+    aliases: [economy, money]
+    permission: minepolis.economy.use
+
+permissions:
+  minepolis.economy.use:
+    description: Allows players to view and transfer their own balance.
+    default: true
+  minepolis.economy.admin:
+    description: Allows managing other players' balances.
+    default: op
