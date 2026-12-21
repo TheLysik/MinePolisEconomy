@@ -4,6 +4,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import ru.minepolis.common.EconomyMessage;
 import ru.minepolis.common.EconomyProtocol;
@@ -114,8 +115,10 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         } else if (decoded instanceof EconomyMessage.RequestEquipCosmetic request) {
             handleCosmeticEquip(player, request.accessoryId());
         } else if (decoded instanceof EconomyMessage.RequestUnequipCosmetic) {
-            plugin.getCosmeticsRepository().unequip(playerId).whenComplete((ignored, error) ->
-                    sendCosmeticEquipResult(player, error == null ? "SUCCESS" : "FAILED", null));
+            plugin.getCosmeticsRepository().unequip(playerId).whenComplete((ignored, error) -> {
+                sendCosmeticEquipResult(player, error == null ? "SUCCESS" : "FAILED", null);
+                if (error == null) broadcastCosmeticState(playerId, null);
+            });
         } else if (decoded instanceof EconomyMessage.RequestHistory request) {
             int page = request.page();
             int offset;
@@ -190,8 +193,10 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 return;
             }
             sendCosmeticEquipResult(player, status.name(), accessoryId);
-            if (status == ru.minepolis.economy.cosmetics.MySqlCosmeticsRepository.EquipStatus.SUCCESS)
+            if (status == ru.minepolis.economy.cosmetics.MySqlCosmeticsRepository.EquipStatus.SUCCESS) {
                 handleCosmeticsCollection(player);
+                broadcastCosmeticState(player.getUniqueId(), accessoryId);
+            }
         });
     }
 
@@ -440,6 +445,31 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         }
     }
 
+
+    private void broadcastCosmeticState(UUID playerId, String accessoryId) {
+        byte[] payload = EconomyProtocol.encode(new EconomyMessage.CosmeticPlayerState(playerId, accessoryId));
+        for (Player online : plugin.getServer().getOnlinePlayers()) {
+            if (online.isOnline()) online.sendPluginMessage(plugin, EconomyProtocol.RESPONSE_CHANNEL, payload);
+        }
+    }
+
     @EventHandler
-    public void onPlayerQuit(PlayerQuitEvent event) { lastRequests.remove(event.getPlayer().getUniqueId()); }
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        plugin.getCosmeticsRepository().load(player.getUniqueId()).whenComplete((snapshot, error) -> {
+            if (error != null || snapshot == null) {
+                if (error != null) plugin.getLogger().log(Level.WARNING,
+                        "Could not restore equipped cosmetic for " + player.getUniqueId(), error);
+                return;
+            }
+            broadcastCosmeticState(player.getUniqueId(), snapshot.equippedAccessoryId());
+        });
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        lastRequests.remove(playerId);
+        broadcastCosmeticState(playerId, null);
+    }
 }
