@@ -92,6 +92,29 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
                             CONSTRAINT chk_minepolis_bank_balance_non_negative CHECK (balance >= 0)
                         ) ENGINE=InnoDB
                         """);
+                statement.execute("""
+                        CREATE TABLE IF NOT EXISTS minepolis_contracts (
+                            id CHAR(36) NOT NULL,
+                            creator_uuid CHAR(36) NOT NULL,
+                            worker_uuid CHAR(36) NULL,
+                            title VARCHAR(80) NOT NULL,
+                            description VARCHAR(500) NOT NULL,
+                            reward DECIMAL(19, 4) NOT NULL,
+                            status VARCHAR(16) NOT NULL,
+                            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                ON UPDATE CURRENT_TIMESTAMP,
+                            accepted_at TIMESTAMP NULL,
+                            submitted_at TIMESTAMP NULL,
+                            completed_at TIMESTAMP NULL,
+                            PRIMARY KEY (id),
+                            INDEX idx_minepolis_contracts_status_created (status, created_at, id),
+                            INDEX idx_minepolis_contracts_creator (creator_uuid, status, created_at),
+                            INDEX idx_minepolis_contracts_worker (worker_uuid, status, updated_at),
+                            CONSTRAINT chk_minepolis_contract_reward CHECK (reward > 0)
+                        ) ENGINE=InnoDB
+                        DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+                        """);
                 ensureTransactionReasonUtf8(connection, statement);
             } catch (SQLException exception) {
                 throw new AccountPersistenceException("Could not initialize the accounts table.", exception);
