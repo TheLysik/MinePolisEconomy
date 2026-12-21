@@ -4,6 +4,8 @@ import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.ResourceLocation;
 import ru.minepolis.client.network.EconomyClientNetwork;
 import ru.minepolis.client.network.EconomyClientState;
 import ru.minepolis.common.CurrencyFormatter;
@@ -27,6 +29,7 @@ import org.lwjgl.glfw.GLFW;
  */
 public final class EconomyScreen extends Screen {
 
+    private static final ResourceLocation UI_FONT = ResourceLocation.fromNamespaceAndPath("minepolis_client", "inter");
     private static final int PANEL_COLOR = 0xFF050505;
     private static final int HEADER_COLOR = 0xFF000000;
     private static final int SIDEBAR_COLOR = 0xFF080808;
@@ -84,8 +87,9 @@ public final class EconomyScreen extends Screen {
         EconomyClientNetwork.requestBalance();
         openedAt = Util.getMillis();
 
-        panelWidth = Math.min(660, width - 48);
-        panelHeight = Math.min(360, height - 48);
+        // Keep one stable design coordinate system; the complete window scales to the available GUI space.
+        panelWidth = 660;
+        panelHeight = 360;
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
 
@@ -101,7 +105,9 @@ public final class EconomyScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 
         float progress = getAnimationProgress();
-        float scale = 0.001F + 0.999F * progress;
+        float scale = getLayoutScale() * (0.001F + 0.999F * progress);
+        int uiMouseX = (int) (width / 2.0 + (mouseX - width / 2.0) / scale);
+        int uiMouseY = (int) (height / 2.0 + (mouseY - height / 2.0) / scale);
         graphics.pose().pushPose();
         graphics.pose().translate(width / 2.0, height / 2.0, 0.0);
         graphics.pose().scale(scale, scale, 1.0F);
@@ -121,14 +127,14 @@ public final class EconomyScreen extends Screen {
                 bottom - 24, CORNER_RADIUS - 1, SIDEBAR_COLOR);
         graphics.fill(left + SIDEBAR_WIDTH, top + 44,
                 left + SIDEBAR_WIDTH + 1, bottom - 30, 0xFF555555);
-        drawHeaderControl(graphics, mouseX, mouseY, right - 58, top + 11, "↻", true);
+        drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 58, top + 11, "↻", true);
         drawHeaderControl(graphics, mouseX, mouseY, right - 32, top + 11, "×", false);
 
-        graphics.drawString(font, "MINEPOLIS", left + 16, top + 10, TEXT_COLOR);
+        drawText(graphics, "MINEPOLIS", left + 16, top + 10, TEXT_COLOR);
         graphics.drawString(font, "ГОРОДСКАЯ СИСТЕМА", left + 16, top + 26, ACCENT_COLOR);
         graphics.drawString(font, "ЕДИНЫЙ ПОРТАЛ ГОРОДА", contentX, top + 17, MUTED_COLOR);
 
-        renderNavigation(graphics, mouseX, mouseY);
+        renderNavigation(graphics, uiMouseX, uiMouseY);
 
         Section section = SECTIONS.get(activeSection);
         int contentY = top + 65;
@@ -148,9 +154,7 @@ public final class EconomyScreen extends Screen {
 
         graphics.drawString(font, "M  —  ЗАКРЫТЬ", left + 16, bottom - 16, MUTED_COLOR);
 
-        super.render(graphics,
-                (int) (width / 2.0 + (mouseX - width / 2.0) / scale),
-                (int) (height / 2.0 + (mouseY - height / 2.0) / scale), partialTick);
+        super.render(graphics, uiMouseX, uiMouseY, partialTick);
         graphics.pose().popPose();
     }
 
@@ -226,7 +230,7 @@ public final class EconomyScreen extends Screen {
         graphics.drawString(font, "ПОСЛЕДНИЕ ОПЕРАЦИИ", x + 12, y + 9, TEXT_COLOR);
 
         switch (EconomyClientState.historyStatus()) {
-            case IDLE, LOADING -> graphics.drawCenteredString(font, "Загрузка истории...",
+            case IDLE, LOADING -> drawCenteredText(graphics, "Загрузка истории...",
                     (x + right) / 2, y + 92, MUTED_COLOR);
             case ERROR -> graphics.drawCenteredString(font, "История временно недоступна",
                     (x + right) / 2, y + 92, 0xFFFF8585);
@@ -395,6 +399,25 @@ public final class EconomyScreen extends Screen {
         }
     }
 
+    private Component styledText(String text) {
+        return Component.literal(text).withStyle(Style.EMPTY.withFont(UI_FONT));
+    }
+
+    private void drawText(GuiGraphics graphics, String text, int x, int y, int color) {
+        graphics.drawString(font, styledText(text), x, y, color);
+    }
+
+    private void drawCenteredText(GuiGraphics graphics, String text, int x, int y, int color) {
+        graphics.drawCenteredString(font, styledText(text), x, y, color);
+    }
+
+    private float getLayoutScale() {
+        float availableWidth = Math.max(1.0F, width - 32.0F);
+        float availableHeight = Math.max(1.0F, height - 32.0F);
+        return Math.max(0.1F, Math.min(1.0F,
+                Math.min(availableWidth / 660.0F, availableHeight / 360.0F)));
+    }
+
     private void drawHeaderControl(GuiGraphics graphics, int mouseX, int mouseY,
                                    int x, int y, String label, boolean refresh) {
         boolean hovered = mouseX >= x && mouseX < x + 20 && mouseY >= y && mouseY < y + 20;
@@ -510,7 +533,7 @@ public final class EconomyScreen extends Screen {
             return true;
         }
         if (button == 0) {
-            float scale = 0.001F + 0.999F * getAnimationProgress();
+            float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
             mouseX = width / 2.0 + (mouseX - width / 2.0) / scale;
             mouseY = height / 2.0 + (mouseY - height / 2.0) / scale;
             int right = left + panelWidth;
