@@ -3,6 +3,7 @@ package ru.minepolis.common;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 /** Messages exchanged by the Paper plugin and the NeoForge client. */
 public sealed interface EconomyMessage permits
