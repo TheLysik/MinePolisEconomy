@@ -35,8 +35,8 @@ public final class EconomyScreen extends Screen {
     private static final int SIDEBAR_WIDTH = 164;
     private static final int NAV_ROW_HEIGHT = 27;
     private static final int CORNER_RADIUS = 28;
-    private static final long OPEN_ANIMATION_MS = 560L;
-    private static final long CLOSE_ANIMATION_MS = 460L;
+    private static final long OPEN_ANIMATION_MS = 620L;
+    private static final long CLOSE_ANIMATION_MS = 520L;
     private static final int OUTLINE_THICKNESS = 1;
 
     private static final List<Section> SECTIONS = List.of(
@@ -88,7 +88,7 @@ public final class EconomyScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 
         float progress = getAnimationProgress();
-        float scale = 0.015F + 0.985F * progress;
+        float scale = 0.001F + 0.999F * progress;
         graphics.pose().pushPose();
         graphics.pose().translate(width / 2.0, height / 2.0, 0.0);
         graphics.pose().scale(scale, scale, 1.0F);
@@ -107,7 +107,7 @@ public final class EconomyScreen extends Screen {
         drawBottomRoundedSection(graphics, left + 1, top + 44, left + SIDEBAR_WIDTH,
                 bottom - 24, CORNER_RADIUS - 1, SIDEBAR_COLOR);
         graphics.fill(left + SIDEBAR_WIDTH, top + 44,
-                left + SIDEBAR_WIDTH + 1, bottom - 24, 0xFF555555);
+                left + SIDEBAR_WIDTH + 1, bottom - 30, 0xFF555555);
         drawHeaderControl(graphics, mouseX, mouseY, right - 58, top + 11, "↻", true);
         drawHeaderControl(graphics, mouseX, mouseY, right - 32, top + 11, "×", false);
 
@@ -166,7 +166,7 @@ public final class EconomyScreen extends Screen {
         int cardBottom = Math.min(y + 104, top + panelHeight - 38);
         graphics.fill(x, y, right, cardBottom, 0xFF050505);
         drawBorder(graphics, x, y, right, cardBottom, 0xFF626A75);
-        graphics.fill(x, y, x + 3, cardBottom, SECTION_COLORS[0]);
+        graphics.fill(x + 1, y + 10, x + 3, cardBottom - 10, SECTION_COLORS[0]);
         graphics.drawString(font, "ТЕКУЩИЙ БАЛАНС", x + 14, y + 12, MUTED_COLOR);
 
         switch (EconomyClientState.status()) {
@@ -328,7 +328,7 @@ public final class EconomyScreen extends Screen {
             return true;
         }
         if (button == 0) {
-            float scale = 0.015F + 0.985F * getAnimationProgress();
+            float scale = 0.001F + 0.999F * getAnimationProgress();
             mouseX = width / 2.0 + (mouseX - width / 2.0) / scale;
             mouseY = height / 2.0 + (mouseY - height / 2.0) / scale;
             int right = left + panelWidth;
@@ -367,7 +367,7 @@ public final class EconomyScreen extends Screen {
             return closingStartProgress * (1.0F - easeInOutCubic(elapsed));
         }
         float elapsed = Math.min(1.0F, (float) (now - openedAt) / OPEN_ANIMATION_MS);
-        return easeOutQuint(elapsed);
+        return easeInOutCubic(elapsed);
     }
 
     private static float easeOutQuint(float value) {
