@@ -1,6 +1,5 @@
 package ru.minepolis.client.gui;
 
-import com.mojang.math.Axis;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -15,23 +14,29 @@ import ru.minepolis.common.cosmetics.AccessoryDefinition;
 
 import java.util.List;
 
-/**
- * Lightweight cosmetics shop. The preview uses Minecraft's item model renderer,
- * so the representative model is rendered in 3D without spawning a world entity.
- */
+/** Cosmetics shop and collection, opened only from the MinePolis system menu. */
 public final class CosmeticsScreen extends Screen {
-    private static final int PANEL_WIDTH = 560;
-    private static final int PANEL_HEIGHT = 330;
+    private static final int PANEL_WIDTH = 640;
+    private static final int PANEL_HEIGHT = 360;
     private static final int ROW_HEIGHT = 34;
     private static final int VISIBLE_ROWS = 7;
 
+    private final boolean collectionOnly;
     private int left;
     private int top;
     private int selectedIndex;
     private int scrollOffset;
+    private float orbitRotation;
+    private boolean draggingPreview;
+    private double lastDragX;
 
     public CosmeticsScreen() {
-        super(Component.literal("MinePolis Cosmetics"));
+        this(false);
+    }
+
+    public CosmeticsScreen(boolean collectionOnly) {
+        super(Component.literal(collectionOnly ? "MinePolis Collection" : "MinePolis Cosmetics"));
+        this.collectionOnly = collectionOnly;
     }
 
     @Override
@@ -41,108 +46,193 @@ public final class CosmeticsScreen extends Screen {
         EconomyClientNetwork.requestCosmeticsCollection();
     }
 
+    private List<AccessoryDefinition> visibleCatalog() {
+        if (!collectionOnly) return AccessoryCatalog.all();
+        return AccessoryCatalog.all().stream()
+                .filter(item -> CosmeticsClientState.isOwned(item.id())
+                        || CosmeticsClientState.isEquipped(item.id()))
+                .toList();
+    }
+
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0xB8000000);
+        // No vanilla dark overlay or blurred world background: keep the preview readable.
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         int right = left + PANEL_WIDTH;
         int bottom = top + PANEL_HEIGHT;
-        graphics.fill(left, top, right, bottom, 0xFF101319);
-        graphics.fill(left, top, right, top + 34, 0xFF080A0E);
-        graphics.renderOutline(left, top, PANEL_WIDTH, PANEL_HEIGHT, 0xFF65758A);
-        graphics.drawString(font, "MINEPOLIS  /  АКСЕССУАРЫ", left + 14, top + 12, 0xFFFFFFFF, false);
-        graphics.drawString(font, "K — открыть магазин", right - 132, top + 12, 0xFF9BA7B7, false);
+        graphics.fill(0, 0, width, height, 0xD9141A22);
+        graphics.fill(left, top, right, bottom, 0xFF202833);
+        graphics.fill(left, top, right, top + 36, 0xFF121820);
+        graphics.renderOutline(left, top, PANEL_WIDTH, PANEL_HEIGHT, 0xFF8799AD);
+        graphics.drawString(font, collectionOnly ? "MINEPOLIS  /  МОЯ КОЛЛЕКЦИЯ"
+                : "MINEPOLIS  /  МАГАЗИН АКСЕССУАРОВ", left + 14, top + 13, 0xFFFFFFFF, false);
+        graphics.drawString(font, "ESC — назад", right - 86, top + 13, 0xFFB8C6D6, false);
 
-        List<AccessoryDefinition> catalog = AccessoryCatalog.all();
+        List<AccessoryDefinition> catalog = visibleCatalog();
+        int listRight = left + 278;
         for (int row = 0; row < VISIBLE_ROWS; row++) {
             int index = scrollOffset + row;
             if (index >= catalog.size()) break;
             AccessoryDefinition item = catalog.get(index);
-            int y = top + 44 + row * ROW_HEIGHT;
+            int y = top + 45 + row * ROW_HEIGHT;
             boolean selected = index == selectedIndex;
-            graphics.fill(left + 10, y, left + 278, y + ROW_HEIGHT - 2,
-                    selected ? 0xFF26384B : 0xFF191F28);
+            graphics.fill(left + 10, y, listRight, y + ROW_HEIGHT - 2,
+                    selected ? 0xFF35495F : 0xFF27313D);
             graphics.renderItem(CosmeticPreviewItems.iconFor(item), left + 16, y + 7);
             graphics.drawString(font, item.displayName(), left + 40, y + 5, 0xFFF2F4F7, false);
             graphics.drawString(font, rarityName(item), left + 40, y + 18, rarityColor(item), false);
-            graphics.drawString(font, item.priceInArcons() + " ✦", left + 214, y + 12, 0xFFFFD780, false);
+            if (!collectionOnly) {
+                graphics.drawString(font, item.priceInArcons() + " ✦", left + 214, y + 12, 0xFFFFD780, false);
+            }
             if (CosmeticsClientState.isEquipped(item.id()))
-                graphics.drawString(font, "НАДЕТО", left + 278 - font.width("НАДЕТО") - 8,
+                graphics.drawString(font, "НАДЕТО", listRight - font.width("НАДЕТО") - 8,
                         y + 12, 0xFF75D69A, false);
             else if (CosmeticsClientState.isOwned(item.id()))
-                graphics.drawString(font, "КУПЛЕНО", left + 278 - font.width("КУПЛЕНО") - 8,
+                graphics.drawString(font, "КУПЛЕНО", listRight - font.width("КУПЛЕНО") - 8,
                         y + 12, 0xFF91BFFF, false);
         }
 
-        int previewLeft = left + 300;
-        graphics.fill(previewLeft, top + 44, right - 12, bottom - 42, 0xFF171D26);
-        AccessoryDefinition selected = catalog.get(Math.max(0, Math.min(selectedIndex, catalog.size() - 1)));
-        graphics.drawCenteredString(font, selected.displayName(), previewLeft + 124, top + 54, 0xFFFFFFFF);
+        int previewLeft = left + 292;
+        int previewRight = right - 12;
+        int previewTop = top + 45;
+        int previewBottom = bottom - 43;
+        graphics.fill(previewLeft, previewTop, previewRight, previewBottom, 0xFF34414E);
+        graphics.renderOutline(previewLeft, previewTop, previewRight - previewLeft,
+                previewBottom - previewTop, 0xFF71869B);
 
-        // A 3D-rendered Minecraft model is used as the current preview asset.
-        // Unique cosmetic geometry will replace these representative item models as assets are added.
-        ItemStack preview = CosmeticPreviewItems.iconFor(selected);
-        graphics.pose().pushPose();
-        graphics.pose().translate(previewLeft + 116, top + 132, 200);
-        graphics.pose().mulPose(Axis.YP.rotationDegrees((Util.getMillis() % 8000L) * 0.045F));
-        graphics.pose().scale(4.0F, 4.0F, 1.0F);
-        graphics.renderItem(preview, 0, 0);
-        graphics.pose().popPose();
+        if (catalog.isEmpty()) {
+            graphics.drawCenteredString(font, CosmeticsClientState.loading()
+                    ? "ЗАГРУЗКА КОЛЛЕКЦИИ..." : "КОЛЛЕКЦИЯ ПОКА ПУСТА",
+                    (previewLeft + previewRight) / 2, top + 160, 0xFFE0E7EF);
+        } else {
+            selectedIndex = Math.max(0, Math.min(selectedIndex, catalog.size() - 1));
+            AccessoryDefinition selected = catalog.get(selectedIndex);
+            graphics.drawCenteredString(font, selected.displayName(),
+                    (previewLeft + previewRight) / 2, previewTop + 9, 0xFFFFFFFF);
 
-        if (Minecraft.getInstance().player != null) {
-            InventoryScreen.renderEntityInInventoryFollowsMouse(
-                    graphics, previewLeft + 58, top + 160, previewLeft + 190, top + 285,
-                    38, 0.0F, mouseX, mouseY, Minecraft.getInstance().player);
+            // Clip all preview elements to the preview viewport. The player is larger;
+            // the selected accessory proxy travels around the player in a controlled orbit.
+            graphics.enableScissor(previewLeft + 2, previewTop + 28, previewRight - 2, previewBottom - 2);
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.player != null) {
+                int centerX = (previewLeft + previewRight) / 2;
+                InventoryScreen.renderEntityInInventoryFollowsMouse(
+                        graphics, centerX - 72, previewTop + 31, centerX + 72, previewBottom - 5,
+                        64, 0.0F, centerX, previewTop + 95, minecraft.player);
+            }
+
+            orbitRotation = (orbitRotation + partialTick * 0.7F) % 360.0F;
+            ItemStack particle = CosmeticPreviewItems.iconFor(selected);
+            double angleOffset = Math.toRadians(orbitRotation);
+            int centerX = (previewLeft + previewRight) / 2;
+            int centerY = previewTop + 143;
+            int radiusX = 82;
+            int radiusY = 62;
+            for (int i = 0; i < 8; i++) {
+                double angle = angleOffset + Math.PI * 2.0D * i / 8.0D;
+                int particleX = centerX + (int) (Math.cos(angle) * radiusX);
+                int particleY = centerY + (int) (Math.sin(angle) * radiusY);
+                graphics.pose().pushPose();
+                graphics.pose().translate(particleX, particleY, 180);
+                graphics.pose().scale(0.78F, 0.78F, 1.0F);
+                graphics.renderItem(particle, -8, -8);
+                graphics.pose().popPose();
+            }
+            graphics.disableScissor();
+
+            graphics.drawCenteredString(font, "Перетаскивайте мышью, чтобы вращать эффект",
+                    (previewLeft + previewRight) / 2, previewBottom - 15, 0xFFDCE6F0);
+            String action;
+            if (CosmeticsClientState.isEquipped(selected.id())) action = "СНЯТЬ";
+            else if (CosmeticsClientState.isOwned(selected.id())) action = "НАДЕТЬ";
+            else action = "КУПИТЬ";
+            int buttonLeft = right - 142;
+            graphics.fill(buttonLeft, bottom - 33, right - 12, bottom - 10, 0xFF376D9C);
+            graphics.drawCenteredString(font, action, buttonLeft + 65, bottom - 25, 0xFFFFFFFF);
         }
 
-        graphics.drawCenteredString(font, "Предпросмотр 3D-модели", previewLeft + 124, bottom - 55, 0xFFB5C0CF);
+        graphics.fill(left + 10, bottom - 33, left + 148, bottom - 10, 0xFF303B48);
+        graphics.drawCenteredString(font, "← В МЕНЮ", left + 79, bottom - 25, 0xFFFFFFFF);
         graphics.drawString(font, CosmeticsClientState.loading() ? "Загрузка коллекции..."
-                : statusText(CosmeticsClientState.lastStatus()), left + 14, bottom - 25, 0xFFB5C0CF);
-
-        String action;
-        if (CosmeticsClientState.isEquipped(selected.id())) action = "СНЯТЬ";
-        else if (CosmeticsClientState.isOwned(selected.id())) action = "НАДЕТЬ";
-        else action = "КУПИТЬ";
-        int buttonLeft = right - 142;
-        graphics.fill(buttonLeft, bottom - 32, right - 12, bottom - 10, 0xFF315D85);
-        graphics.drawCenteredString(font, action, buttonLeft + 65, bottom - 25, 0xFFFFFFFF);
+                : statusText(CosmeticsClientState.lastStatus()), left + 160, bottom - 25, 0xFFD0DAE5);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
-        int rowStart = top + 44;
-        if (mouseX >= left + 10 && mouseX <= left + 288
-                && mouseY >= rowStart && mouseY < rowStart + VISIBLE_ROWS * ROW_HEIGHT) {
-            int row = (int) ((mouseY - rowStart) / ROW_HEIGHT);
-            int index = scrollOffset + row;
-            if (index < AccessoryCatalog.size()) selectedIndex = index;
-            return true;
-        }
+        if (button == 0) {
+            int bottom = top + PANEL_HEIGHT;
+            if (mouseX >= left + 10 && mouseX <= left + 148
+                    && mouseY >= bottom - 34 && mouseY <= bottom - 8) {
+                returnToSystemMenu();
+                return true;
+            }
 
-        int bottom = top + PANEL_HEIGHT;
-        int buttonLeft = left + PANEL_WIDTH - 142;
-        if (mouseX >= buttonLeft && mouseX <= left + PANEL_WIDTH - 12
-                && mouseY >= bottom - 34 && mouseY <= bottom - 8) {
-            AccessoryDefinition selected = AccessoryCatalog.all().get(selectedIndex);
-            if (CosmeticsClientState.isEquipped(selected.id())) EconomyClientNetwork.unequipCosmetic();
-            else if (CosmeticsClientState.isOwned(selected.id())) EconomyClientNetwork.equipCosmetic(selected.id());
-            else EconomyClientNetwork.purchaseCosmetic(selected.id());
-            return true;
+            int previewLeft = left + 292;
+            int previewRight = left + PANEL_WIDTH - 12;
+            if (mouseX >= previewLeft && mouseX <= previewRight
+                    && mouseY >= top + 45 && mouseY <= bottom - 43) {
+                draggingPreview = true;
+                lastDragX = mouseX;
+                return true;
+            }
+
+            int rowStart = top + 45;
+            if (mouseX >= left + 10 && mouseX <= left + 278
+                    && mouseY >= rowStart && mouseY < rowStart + VISIBLE_ROWS * ROW_HEIGHT) {
+                int row = (int) ((mouseY - rowStart) / ROW_HEIGHT);
+                int index = scrollOffset + row;
+                if (index < visibleCatalog().size()) selectedIndex = index;
+                return true;
+            }
+
+            int buttonLeft = left + PANEL_WIDTH - 142;
+            if (!visibleCatalog().isEmpty() && mouseX >= buttonLeft && mouseX <= left + PANEL_WIDTH - 12
+                    && mouseY >= bottom - 35 && mouseY <= bottom - 8) {
+                AccessoryDefinition selected = visibleCatalog().get(selectedIndex);
+                if (CosmeticsClientState.isEquipped(selected.id())) EconomyClientNetwork.unequipCosmetic();
+                else if (CosmeticsClientState.isOwned(selected.id())) EconomyClientNetwork.equipCosmetic(selected.id());
+                else EconomyClientNetwork.purchaseCosmetic(selected.id());
+                return true;
+            }
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (draggingPreview && button == 0) {
+            orbitRotation = (orbitRotation + (float) ((mouseX - lastDragX) * 1.8D)) % 360.0F;
+            lastDragX = mouseX;
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0) draggingPreview = false;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        int max = Math.max(0, AccessoryCatalog.size() - VISIBLE_ROWS);
+        int max = Math.max(0, visibleCatalog().size() - VISIBLE_ROWS);
         scrollOffset = Math.max(0, Math.min(max, scrollOffset - (int) Math.signum(verticalAmount)));
-        selectedIndex = Math.max(scrollOffset, Math.min(selectedIndex, scrollOffset + VISIBLE_ROWS - 1));
+        selectedIndex = Math.max(scrollOffset, Math.min(selectedIndex, Math.max(0, scrollOffset + VISIBLE_ROWS - 1)));
         return true;
+    }
+
+    private void returnToSystemMenu() {
+        Minecraft.getInstance().setScreen(new EconomyScreen(collectionOnly ? 6 : 5));
+    }
+
+    @Override
+    public void onClose() {
+        returnToSystemMenu();
     }
 
     private static String rarityName(AccessoryDefinition item) {
