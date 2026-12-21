@@ -27,7 +27,6 @@ public sealed interface EconomyMessage permits
         EconomyMessage.ContractOperationResponse,
         EconomyMessage.RequestCosmeticsCollection,
         EconomyMessage.CosmeticsCollectionResponse,
-        EconomyMessage.CosmeticEntry,
         EconomyMessage.RequestCosmeticPurchase,
         EconomyMessage.CosmeticPurchaseResponse,
         EconomyMessage.RequestEquipCosmetic,
