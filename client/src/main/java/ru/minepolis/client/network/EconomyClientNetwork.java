@@ -193,6 +193,7 @@ public final class EconomyClientNetwork {
         } else if (message instanceof EconomyMessage.CosmeticPlayerState state) {
             CosmeticsClientState.setPlayerAccessory(state.playerId(), state.accessoryId());
         } else if (message instanceof EconomyMessage.ErrorResponse response) {
+            if (CosmeticsClientState.loading()) CosmeticsClientState.setStatus(response.code());
             if (EconomyClientState.historyStatus() == EconomyClientState.HistoryStatus.LOADING)
                 EconomyClientState.setHistoryError(response.code());
             else if (EconomyClientState.playersStatus() == EconomyClientState.PlayersStatus.LOADING)
