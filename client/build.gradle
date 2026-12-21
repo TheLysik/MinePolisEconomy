@@ -27,3 +27,18 @@ tasks.named('jar') {
     dependsOn project(':common').tasks.named('classes')
     from project(':common').sourceSets.main.output
 }
+
+
+/**
+ * Builds the standalone MinePolis Noir resource pack.
+ * The pack ships the exact Inter font already used by the in-game GUI.
+ */
+tasks.register('buildMinePolisResourcePack', Zip) {
+    archiveFileName.set('MinePolis-Noir-1.21.1.zip')
+    destinationDirectory.set(layout.buildDirectory.dir('distributions'))
+
+    from('src/main/resourcepack')
+    from('src/main/resources/assets/minepolis_client/font') {
+        into('assets/minepolis_client/font')
+    }
+}
