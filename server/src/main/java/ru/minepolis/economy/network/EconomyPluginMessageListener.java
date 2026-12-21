@@ -14,6 +14,8 @@ import ru.minepolis.economy.account.EconomyAccount;
 import ru.minepolis.economy.account.EconomyTransaction;
 import ru.minepolis.economy.account.BankOperationResult;
 import ru.minepolis.economy.account.TransferOperationResult;
+import ru.minepolis.economy.account.EconomyContract;
+import ru.minepolis.economy.account.ContractOperationResult;
 
 import java.math.BigDecimal;
 
@@ -48,7 +50,10 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 && !(decoded instanceof EconomyMessage.RequestPlayers)
                 && !(decoded instanceof EconomyMessage.RequestTransfer)
                 && !(decoded instanceof EconomyMessage.RequestBankBalance)
-                && !(decoded instanceof EconomyMessage.RequestBankOperation)) return;
+                && !(decoded instanceof EconomyMessage.RequestBankOperation)
+                && !(decoded instanceof EconomyMessage.RequestContracts)
+                && !(decoded instanceof EconomyMessage.RequestCreateContract)
+                && !(decoded instanceof EconomyMessage.RequestContractAction)) return;
 
         UUID playerId = player.getUniqueId();
         long now = System.nanoTime();
@@ -90,6 +95,12 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
             sendOnlinePlayers(player);
         } else if (decoded instanceof EconomyMessage.RequestTransfer request) {
             handleTransfer(player, request, service);
+        } else if (decoded instanceof EconomyMessage.RequestContracts request) {
+            handleContractsList(player, request.filter(), service);
+        } else if (decoded instanceof EconomyMessage.RequestCreateContract request) {
+            handleContractCreate(player, request, service);
+        } else if (decoded instanceof EconomyMessage.RequestContractAction request) {
+            handleContractAction(player, request, service);
         } else if (decoded instanceof EconomyMessage.RequestHistory request) {
             int page = request.page();
             int offset;
@@ -108,6 +119,66 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         }
     }
 
+
+
+    private void handleContractsList(Player player, int filter, AccountService service) {
+        UUID playerId = player.getUniqueId();
+        service.findContracts(playerId, filter).whenComplete((contracts, error) -> runOnMainThread(() -> {
+            if (error != null || contracts == null) {
+                if (error != null) plugin.getLogger().log(Level.WARNING, "Could not load contracts for " + playerId, error);
+                sendError(player, "contracts_unavailable"); return;
+            }
+            List<EconomyMessage.ContractEntry> entries = new ArrayList<>(contracts.size());
+            for (EconomyContract contract : contracts) {
+                String creatorName = plugin.getServer().getOfflinePlayer(contract.creatorId()).getName();
+                if (creatorName == null || creatorName.isBlank()) creatorName = "Неизвестный игрок";
+                String workerName = contract.workerId() == null ? null
+                        : plugin.getServer().getOfflinePlayer(contract.workerId()).getName();
+                if (workerName != null && workerName.isBlank()) workerName = "Неизвестный игрок";
+                entries.add(new EconomyMessage.ContractEntry(contract.id(), contract.creatorId(), contract.workerId(),
+                        contract.title(), contract.description(), contract.reward().stripTrailingZeros().toPlainString(),
+                        contract.status().name(), creatorName, workerName, contract.createdAt().toEpochMilli()));
+            }
+            sendResponse(player, EconomyProtocol.encode(new EconomyMessage.ContractsResponse(filter, entries)));
+        }));
+    }
+
+    private void handleContractCreate(Player player, EconomyMessage.RequestCreateContract request, AccountService service) {
+        final BigDecimal reward;
+        try { reward = new BigDecimal(request.reward()); }
+        catch (NumberFormatException exception) { sendContractResult(player, "INVALID_AMOUNT", UUID.randomUUID()); return; }
+        UUID playerId = player.getUniqueId();
+        service.createContract(playerId, request.title(), request.description(), reward)
+                .whenComplete((result, error) -> runOnMainThread(() -> {
+                    if (error != null || result == null) {
+                        if (error != null) plugin.getLogger().log(Level.WARNING, "Could not create contract for " + playerId, error);
+                        sendContractResult(player, "FAILED", UUID.randomUUID());
+                    } else sendContractResult(player, result.status().name(),
+                            result.contract() == null ? UUID.randomUUID() : result.contract().id());
+                }));
+    }
+
+    private void handleContractAction(Player player, EconomyMessage.RequestContractAction request, AccountService service) {
+        UUID playerId = player.getUniqueId();
+        java.util.concurrent.CompletionStage<ContractOperationResult> operation = switch (request.action()) {
+            case "ACCEPT" -> service.acceptContract(request.contractId(), playerId);
+            case "SUBMIT" -> service.submitContract(request.contractId(), playerId);
+            case "COMPLETE" -> service.completeContract(request.contractId(), playerId);
+            case "CANCEL" -> service.cancelContract(request.contractId(), playerId);
+            default -> null;
+        };
+        if (operation == null) { sendContractResult(player, "INVALID_ACTION", request.contractId()); return; }
+        operation.whenComplete((result, error) -> runOnMainThread(() -> {
+            if (error != null || result == null) {
+                if (error != null) plugin.getLogger().log(Level.WARNING, "Contract action failed: " + request.action(), error);
+                sendContractResult(player, "FAILED", request.contractId());
+            } else sendContractResult(player, result.status().name(), request.contractId());
+        }));
+    }
+
+    private void sendContractResult(Player player, String status, UUID contractId) {
+        sendResponse(player, EconomyProtocol.encode(new EconomyMessage.ContractOperationResponse(status, contractId)));
+    }
 
     private void handleBankOperation(Player player, EconomyMessage.RequestBankOperation request,
                                      AccountService service) {

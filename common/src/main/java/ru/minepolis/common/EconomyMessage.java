@@ -19,7 +19,12 @@ public sealed interface EconomyMessage permits
         EconomyMessage.TransferResponse,
         EconomyMessage.BalanceResponse,
         EconomyMessage.HistoryResponse,
-        EconomyMessage.ErrorResponse {
+        EconomyMessage.ErrorResponse,
+        EconomyMessage.RequestContracts,
+        EconomyMessage.ContractsResponse,
+        EconomyMessage.RequestCreateContract,
+        EconomyMessage.RequestContractAction,
+        EconomyMessage.ContractOperationResponse {
 
     record RequestBalance() implements EconomyMessage { }
 
@@ -139,6 +144,43 @@ public sealed interface EconomyMessage permits
         public ErrorResponse {
             requireText(code, 64, "code");
         }
+    }
+
+
+    record RequestContracts(int filter) implements EconomyMessage {
+        public RequestContracts { if (filter < 0 || filter > 2) throw new IllegalArgumentException("Invalid contract filter."); }
+    }
+    record ContractEntry(UUID id, UUID creatorId, UUID workerId, String title, String description,
+                         String reward, String status, String creatorName, String workerName, long createdAtEpochMilli) {
+        public ContractEntry {
+            Objects.requireNonNull(id, "id"); Objects.requireNonNull(creatorId, "creatorId");
+            requireText(title, 80, "title"); requireText(description, 500, "description");
+            requireText(reward, 32, "reward"); requireText(status, 16, "status");
+            requireText(creatorName, 48, "creatorName");
+            if (workerName != null && workerName.length() > 48) throw new IllegalArgumentException("Invalid worker name.");
+            new BigDecimal(reward);
+            if (createdAtEpochMilli < 0) throw new IllegalArgumentException("Invalid contract timestamp.");
+        }
+    }
+    record ContractsResponse(int filter, List<ContractEntry> entries) implements EconomyMessage {
+        public ContractsResponse {
+            if (filter < 0 || filter > 2) throw new IllegalArgumentException("Invalid contract filter.");
+            entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
+            if (entries.size() > 20) throw new IllegalArgumentException("Too many contracts.");
+        }
+    }
+    record RequestCreateContract(String title, String description, String reward) implements EconomyMessage {
+        public RequestCreateContract {
+            requireText(title, 80, "title"); requireText(description, 500, "description");
+            requireText(reward, 32, "reward");
+            if (new BigDecimal(reward).signum() <= 0) throw new IllegalArgumentException("Reward must be positive.");
+        }
+    }
+    record RequestContractAction(UUID contractId, String action) implements EconomyMessage {
+        public RequestContractAction { Objects.requireNonNull(contractId, "contractId"); requireText(action, 16, "action"); }
+    }
+    record ContractOperationResponse(String status, UUID contractId) implements EconomyMessage {
+        public ContractOperationResponse { requireText(status, 32, "status"); Objects.requireNonNull(contractId, "contractId"); }
     }
 
     private static void requireText(String value, int maxLength, String name) {

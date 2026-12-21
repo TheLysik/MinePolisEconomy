@@ -28,6 +28,11 @@ public final class EconomyProtocol {
     private static final int BANK_BALANCE_RESPONSE = 11;
     private static final int REQUEST_BANK_OPERATION = 12;
     private static final int BANK_OPERATION_RESPONSE = 13;
+    private static final int REQUEST_CONTRACTS = 14;
+    private static final int CONTRACTS_RESPONSE = 15;
+    private static final int REQUEST_CREATE_CONTRACT = 16;
+    private static final int REQUEST_CONTRACT_ACTION = 17;
+    private static final int CONTRACT_OPERATION_RESPONSE = 18;
 
     private EconomyProtocol() { }
 
@@ -56,6 +61,35 @@ public final class EconomyProtocol {
                     if (response.walletBalance() != null) writeString(out, response.walletBalance().toPlainString(), 32);
                     out.writeBoolean(response.bankBalance() != null);
                     if (response.bankBalance() != null) writeString(out, response.bankBalance().toPlainString(), 32);
+
+                } else if (message instanceof EconomyMessage.RequestContracts request) {
+                    out.writeByte(REQUEST_CONTRACTS);
+                    out.writeByte(request.filter());
+                } else if (message instanceof EconomyMessage.ContractsResponse response) {
+                    out.writeByte(CONTRACTS_RESPONSE);
+                    out.writeByte(response.filter());
+                    out.writeByte(response.entries().size());
+                    for (EconomyMessage.ContractEntry entry : response.entries()) {
+                        writeUuid(out, entry.id()); writeUuid(out, entry.creatorId());
+                        out.writeBoolean(entry.workerId() != null);
+                        if (entry.workerId() != null) writeUuid(out, entry.workerId());
+                        writeString(out, entry.title(), 80); writeString(out, entry.description(), 500);
+                        writeString(out, entry.reward(), 32); writeString(out, entry.status(), 16);
+                        writeString(out, entry.creatorName(), 48);
+                        out.writeBoolean(entry.workerName() != null);
+                        if (entry.workerName() != null) writeString(out, entry.workerName(), 48);
+                        out.writeLong(entry.createdAtEpochMilli());
+                    }
+                } else if (message instanceof EconomyMessage.RequestCreateContract request) {
+                    out.writeByte(REQUEST_CREATE_CONTRACT);
+                    writeString(out, request.title(), 80); writeString(out, request.description(), 500);
+                    writeString(out, request.reward(), 32);
+                } else if (message instanceof EconomyMessage.RequestContractAction request) {
+                    out.writeByte(REQUEST_CONTRACT_ACTION);
+                    writeUuid(out, request.contractId()); writeString(out, request.action(), 16);
+                } else if (message instanceof EconomyMessage.ContractOperationResponse response) {
+                    out.writeByte(CONTRACT_OPERATION_RESPONSE);
+                    writeString(out, response.status(), 32); writeUuid(out, response.contractId());
                 } else if (message instanceof EconomyMessage.BalanceResponse response) {
                     out.writeByte(BALANCE_RESPONSE);
                     writeString(out, response.balance().toPlainString(), 32);
@@ -131,6 +165,29 @@ public final class EconomyProtocol {
                     BigDecimal bank = in.readBoolean() ? parseDecimal(readString(in, 32)) : null;
                     yield new EconomyMessage.BankOperationResponse(status, amount, wallet, bank);
                 }
+
+                case REQUEST_CONTRACTS -> new EconomyMessage.RequestContracts(in.readUnsignedByte());
+                case CONTRACTS_RESPONSE -> {
+                    int filter = in.readUnsignedByte();
+                    int count = in.readUnsignedByte();
+                    if (count > 20) throw new IllegalArgumentException("Too many contracts.");
+                    ArrayList<EconomyMessage.ContractEntry> entries = new ArrayList<>(count);
+                    for (int i = 0; i < count; i++) {
+                        java.util.UUID id = readUuid(in), creator = readUuid(in);
+                        java.util.UUID worker = in.readBoolean() ? readUuid(in) : null;
+                        String title = readString(in, 80), description = readString(in, 500);
+                        String reward = readString(in, 32), status = readString(in, 16);
+                        String creatorName = readString(in, 48);
+                        String workerName = in.readBoolean() ? readString(in, 48) : null;
+                        entries.add(new EconomyMessage.ContractEntry(id, creator, worker, title, description,
+                                reward, status, creatorName, workerName, in.readLong()));
+                    }
+                    yield new EconomyMessage.ContractsResponse(filter, entries);
+                }
+                case REQUEST_CREATE_CONTRACT -> new EconomyMessage.RequestCreateContract(
+                        readString(in, 80), readString(in, 500), readString(in, 32));
+                case REQUEST_CONTRACT_ACTION -> new EconomyMessage.RequestContractAction(readUuid(in), readString(in, 16));
+                case CONTRACT_OPERATION_RESPONSE -> new EconomyMessage.ContractOperationResponse(readString(in, 32), readUuid(in));
                 case BALANCE_RESPONSE -> new EconomyMessage.BalanceResponse(
                         parseDecimal(readString(in, 32)), readString(in, 48), readString(in, 12), in.readUnsignedByte());
                 case ERROR_RESPONSE -> new EconomyMessage.ErrorResponse(readString(in, 64));
