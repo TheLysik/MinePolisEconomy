@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Consumer;
 
 /**
  * Validates economy operations before delegating persistence to a repository.
@@ -15,9 +16,20 @@ public final class AccountService {
     private final AccountRepository repository;
     private final BigDecimal startingBalance;
     private final int decimalPlaces;
+    private final Consumer<EconomyAccount> balanceUpdateListener;
 
     public AccountService(AccountRepository repository, BigDecimal startingBalance, int decimalPlaces) {
+        this(repository, startingBalance, decimalPlaces, account -> { });
+    }
+
+    public AccountService(
+            AccountRepository repository,
+            BigDecimal startingBalance,
+            int decimalPlaces,
+            Consumer<EconomyAccount> balanceUpdateListener
+    ) {
         this.repository = Objects.requireNonNull(repository, "repository");
+        this.balanceUpdateListener = Objects.requireNonNull(balanceUpdateListener, "balanceUpdateListener");
         BigDecimal validatedStartingBalance = Objects.requireNonNull(startingBalance, "startingBalance");
 
         if (validatedStartingBalance.signum() < 0) {
@@ -73,7 +85,14 @@ public final class AccountService {
                     TransferOperationResult.Status.INVALID_AMOUNT, null, null));
         }
 
-        return repository.transfer(senderId, recipientId, amount.setScale(decimalPlaces));
+        return repository.transfer(senderId, recipientId, amount.setScale(decimalPlaces))
+                .thenApply(result -> {
+                    if (result.successful()) {
+                        notifyBalanceChanged(result.senderAccount());
+                        notifyBalanceChanged(result.recipientAccount());
+                    }
+                    return result;
+                });
     }
 
     private CompletionStage<AccountOperationResult> executeBalanceOperation(
@@ -90,9 +109,20 @@ public final class AccountService {
         }
 
         BigDecimal normalizedAmount = amount.setScale(decimalPlaces);
-        return deposit
+        CompletionStage<AccountOperationResult> operation = deposit
                 ? repository.deposit(playerId, normalizedAmount)
                 : repository.withdraw(playerId, normalizedAmount);
+
+        return operation.thenApply(result -> {
+            if (result.successful()) {
+                notifyBalanceChanged(result.account());
+            }
+            return result;
+        });
+    }
+
+    private void notifyBalanceChanged(EconomyAccount account) {
+        balanceUpdateListener.accept(account);
     }
 
     private boolean isValidAmount(BigDecimal amount) {
