@@ -146,7 +146,6 @@ public final class EconomyClientNetwork {
             EconomyClientState.setContractOperation(response.status());
             if ("SUCCESS".equals(response.status())) {
                 requestContracts(EconomyClientState.contractFilter());
-                requestBalance();
             }
         } else if (message instanceof EconomyMessage.BankOperationResponse response) {
             EconomyClientState.setBankOperationResult(response.status(), response.amount(),

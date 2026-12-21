@@ -73,16 +73,16 @@ public final class EconomyProtocol {
                         writeUuid(out, entry.id()); writeUuid(out, entry.creatorId());
                         out.writeBoolean(entry.workerId() != null);
                         if (entry.workerId() != null) writeUuid(out, entry.workerId());
-                        writeString(out, entry.title(), 80); writeString(out, entry.description(), 500);
+                        writeString(out, entry.title(), 320); writeString(out, entry.description(), 500);
                         writeString(out, entry.reward(), 32); writeString(out, entry.status(), 16);
-                        writeString(out, entry.creatorName(), 48);
+                        writeString(out, entry.creatorName(), 192);
                         out.writeBoolean(entry.workerName() != null);
-                        if (entry.workerName() != null) writeString(out, entry.workerName(), 48);
+                        if (entry.workerName() != null) writeString(out, entry.workerName(), 192);
                         out.writeLong(entry.createdAtEpochMilli());
                     }
                 } else if (message instanceof EconomyMessage.RequestCreateContract request) {
                     out.writeByte(REQUEST_CREATE_CONTRACT);
-                    writeString(out, request.title(), 80); writeString(out, request.description(), 500);
+                    writeString(out, request.title(), 320); writeString(out, request.description(), 500);
                     writeString(out, request.reward(), 32);
                 } else if (message instanceof EconomyMessage.RequestContractAction request) {
                     out.writeByte(REQUEST_CONTRACT_ACTION);
@@ -175,17 +175,17 @@ public final class EconomyProtocol {
                     for (int i = 0; i < count; i++) {
                         java.util.UUID id = readUuid(in), creator = readUuid(in);
                         java.util.UUID worker = in.readBoolean() ? readUuid(in) : null;
-                        String title = readString(in, 80), description = readString(in, 500);
+                        String title = readString(in, 320), description = readString(in, 500);
                         String reward = readString(in, 32), status = readString(in, 16);
-                        String creatorName = readString(in, 48);
-                        String workerName = in.readBoolean() ? readString(in, 48) : null;
+                        String creatorName = readString(in, 192);
+                        String workerName = in.readBoolean() ? readString(in, 192) : null;
                         entries.add(new EconomyMessage.ContractEntry(id, creator, worker, title, description,
                                 reward, status, creatorName, workerName, in.readLong()));
                     }
                     yield new EconomyMessage.ContractsResponse(filter, entries);
                 }
                 case REQUEST_CREATE_CONTRACT -> new EconomyMessage.RequestCreateContract(
-                        readString(in, 80), readString(in, 500), readString(in, 32));
+                        readString(in, 320), readString(in, 500), readString(in, 32));
                 case REQUEST_CONTRACT_ACTION -> new EconomyMessage.RequestContractAction(readUuid(in), readString(in, 16));
                 case CONTRACT_OPERATION_RESPONSE -> new EconomyMessage.ContractOperationResponse(readString(in, 32), readUuid(in));
                 case BALANCE_RESPONSE -> new EconomyMessage.BalanceResponse(

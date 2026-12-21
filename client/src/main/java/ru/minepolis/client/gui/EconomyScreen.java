@@ -640,7 +640,7 @@ public final class EconomyScreen extends Screen {
 
     private String contractActionLabel(EconomyMessage.ContractEntry contract) {
         return switch (contractFilter) {
-            case 0 -> "ACCEPT".equals(contract.status()) ? "" : "ВЗЯТЬ";
+            case 0 -> "OPEN".equals(contract.status()) ? "ВЗЯТЬ" : "";
             case 1 -> "OPEN".equals(contract.status()) ? "ОТМЕНИТЬ"
                     : "SUBMITTED".equals(contract.status()) ? "ПРИНЯТЬ" : "";
             case 2 -> "ACCEPTED".equals(contract.status()) ? "СДАТЬ РАБОТУ" : "";
@@ -1048,7 +1048,8 @@ public final class EconomyScreen extends Screen {
                         EconomyMessage.ContractEntry contract = contracts.get(i);
                         String action = switch (contractFilter) {
                             case 0 -> "ACCEPT";
-                            case 1 -> "OPEN".equals(contract.status()) ? "CANCEL" : "COMPLETE";
+                            case 1 -> "OPEN".equals(contract.status()) ? "CANCEL"
+                                    : "SUBMITTED".equals(contract.status()) ? "COMPLETE" : "";
                             case 2 -> "SUBMIT";
                             default -> "";
                         };

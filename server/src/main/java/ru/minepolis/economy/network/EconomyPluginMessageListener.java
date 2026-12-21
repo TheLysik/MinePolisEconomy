@@ -136,7 +136,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                         : plugin.getServer().getOfflinePlayer(contract.workerId()).getName();
                 if (workerName != null && workerName.isBlank()) workerName = "Неизвестный игрок";
                 entries.add(new EconomyMessage.ContractEntry(contract.id(), contract.creatorId(), contract.workerId(),
-                        contract.title(), contract.description(), contract.reward().stripTrailingZeros().toPlainString(),
+                        contract.title(), contract.description().length() > 120 ? contract.description().substring(0, 120) : contract.description(), contract.reward().stripTrailingZeros().toPlainString(),
                         contract.status().name(), creatorName, workerName, contract.createdAt().toEpochMilli()));
             }
             sendResponse(player, EconomyProtocol.encode(new EconomyMessage.ContractsResponse(filter, entries)));

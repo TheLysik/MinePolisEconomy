@@ -168,7 +168,7 @@ public final class AccountService {
     public CompletionStage<java.util.List<EconomyContract>> findContracts(UUID playerId, int filter) {
         Objects.requireNonNull(playerId, "playerId");
         if (filter < 0 || filter > 2) throw new IllegalArgumentException("Invalid contract filter.");
-        return repository.findContracts(playerId, filter, 20);
+        return repository.findContracts(playerId, filter, 3);
     }
 
     public CompletionStage<ContractOperationResult> acceptContract(UUID id, UUID worker) {
