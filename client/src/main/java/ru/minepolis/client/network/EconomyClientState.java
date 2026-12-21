@@ -39,6 +39,13 @@ public final class EconomyClientState {
         balance = value; currencyName = name; currencySymbol = symbol; decimalPlaces = places;
         errorCode = null; status = Status.READY;
     }
+    public static void updateBalance(BigDecimal value) {
+        if (value != null && value.signum() >= 0) {
+            balance = value;
+            status = Status.READY;
+            errorCode = null;
+        }
+    }
     public static void setError(String code) { balance = null; errorCode = code; status = Status.ERROR; }
     public static void setHistoryLoading(int page) { historyStatus = HistoryStatus.LOADING; historyPage = page; }
     public static void setHistory(List<EconomyMessage.TransactionEntry> entries, int page, boolean hasNext) {
