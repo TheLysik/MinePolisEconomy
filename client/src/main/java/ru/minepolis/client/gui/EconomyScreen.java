@@ -123,8 +123,9 @@ public final class EconomyScreen extends Screen {
         graphics.drawString(font, "M  —  ЗАКРЫТЬ",
                 left + 18, bottom - 18, MUTED_COLOR);
 
-        super.render(graphics, width / 2.0 + (mouseX - width / 2.0) / scale,
-                height / 2.0 + (mouseY - height / 2.0) / scale, partialTick);
+        super.render(graphics,
+                (int) (width / 2.0 + (mouseX - width / 2.0) / scale),
+                (int) (height / 2.0 + (mouseY - height / 2.0) / scale), partialTick);
         graphics.pose().popPose();
     }
 
