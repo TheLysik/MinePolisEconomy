@@ -17,9 +17,16 @@ public final class EconomyClientNetwork {
         }
 
         EconomyClientState.setLoading();
-        PacketDistributor.sendToServer(
-                new EconomyRequestPayload(EconomyProtocol.encode(new EconomyMessage.RequestBalance()))
-        );
+        try {
+            PacketDistributor.sendToServer(
+                    new EconomyRequestPayload(EconomyProtocol.encode(new EconomyMessage.RequestBalance()))
+            );
+        } catch (UnsupportedOperationException exception) {
+            // A Paper server must announce the plugin channel first. If the
+            // plugin is disabled or not installed, show an error instead of
+            // crashing the client while opening the screen.
+            EconomyClientState.setError("server_channel_unavailable");
+        }
     }
 
     public static void handleServerPayload(EconomyResponsePayload payload) {
