@@ -99,7 +99,8 @@ public final class EconomyScreen extends Screen {
         drawRoundedRect(graphics, left, top, right, bottom, CORNER_RADIUS, BORDER_COLOR);
         drawRoundedRect(graphics, left + 1, top + 1, right - 1, bottom - 1,
                 CORNER_RADIUS - 1, PANEL_COLOR);
-        graphics.fill(left + 1, top + 1, right - 1, top + 44, HEADER_COLOR);
+        drawRoundedRect(graphics, left + 1, top + 1, right - 1, top + 44,
+                CORNER_RADIUS - 1, HEADER_COLOR);
         graphics.fill(left + 1, top + 44, left + SIDEBAR_WIDTH, bottom - 24, SIDEBAR_COLOR);
         graphics.fill(left + SIDEBAR_WIDTH, top + 44,
                 left + SIDEBAR_WIDTH + 1, bottom - 24, 0xFF555555);
@@ -304,10 +305,11 @@ public final class EconomyScreen extends Screen {
         super.tick();
         previousAnimationProgress = animationProgress;
         if (closing) {
-            animationProgress = Math.max(0.0F, animationProgress - ANIMATION_STEP);
             if (animationProgress <= 0.0F) {
                 net.minecraft.client.Minecraft.getInstance().setScreen(null);
+                return;
             }
+            animationProgress = Math.max(0.0F, animationProgress - ANIMATION_STEP);
         } else {
             animationProgress = Math.min(1.0F, animationProgress + ANIMATION_STEP);
         }
