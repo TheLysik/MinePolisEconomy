@@ -1055,7 +1055,7 @@ public final class EconomyScreen extends Screen {
                             case 0 -> "ACCEPT";
                             case 1 -> "OPEN".equals(contract.status()) ? "CANCEL"
                                     : "SUBMITTED".equals(contract.status()) ? "COMPLETE" : "";
-                            case 2 -> "SUBMIT";
+                            case 2 -> "ACCEPTED".equals(contract.status()) ? "SUBMIT" : "";
                             default -> "";
                         };
                         if (!action.isEmpty()) EconomyClientNetwork.contractAction(contract.id(), action);
