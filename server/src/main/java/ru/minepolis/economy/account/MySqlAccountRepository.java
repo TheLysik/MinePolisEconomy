@@ -9,6 +9,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -90,7 +91,7 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
         Objects.requireNonNull(playerId, "playerId");
 
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "SELECT player_uuid, balance FROM " + TABLE_NAME + " WHERE player_uuid = ?";
+            String sql = "SELECT player_uuid, balance, created_at, updated_at FROM " + TABLE_NAME + " WHERE player_uuid = ?";
 
             try (Connection connection = dataSource.getConnection();
                  PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -119,7 +120,7 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
                     VALUES (?, ?)
                     ON DUPLICATE KEY UPDATE player_uuid = VALUES(player_uuid)
                     """.formatted(TABLE_NAME);
-            String selectSql = "SELECT player_uuid, balance FROM " + TABLE_NAME + " WHERE player_uuid = ?";
+            String selectSql = "SELECT player_uuid, balance, created_at, updated_at FROM " + TABLE_NAME + " WHERE player_uuid = ?";
 
             try (Connection connection = dataSource.getConnection()) {
                 try (PreparedStatement insert = connection.prepareStatement(insertSql)) {
@@ -165,7 +166,7 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
             String updateSql = deposit
                     ? "UPDATE " + TABLE_NAME + " SET balance = balance + ? WHERE player_uuid = ?"
                     : "UPDATE " + TABLE_NAME + " SET balance = balance - ? WHERE player_uuid = ? AND balance >= ?";
-            String selectSql = "SELECT player_uuid, balance FROM " + TABLE_NAME + " WHERE player_uuid = ?";
+            String selectSql = "SELECT player_uuid, balance, created_at, updated_at FROM " + TABLE_NAME + " WHERE player_uuid = ?";
 
             try (Connection connection = dataSource.getConnection()) {
                 int updatedRows;
@@ -205,7 +206,9 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
     private static EconomyAccount mapAccount(ResultSet resultSet) throws SQLException {
         return new EconomyAccount(
                 UUID.fromString(resultSet.getString("player_uuid")),
-                resultSet.getBigDecimal("balance")
+                resultSet.getBigDecimal("balance"),
+                resultSet.getTimestamp("created_at").toInstant(),
+                resultSet.getTimestamp("updated_at").toInstant()
         );
     }
 
