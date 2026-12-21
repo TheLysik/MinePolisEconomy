@@ -517,6 +517,7 @@ public final class EconomyScreen extends Screen {
             if (mouseY >= top + 11 && mouseY < top + 31) {
                 if (mouseX >= right - 58 && mouseX < right - 38) {
                     if (activeSection == 8) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
+                    else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else EconomyClientNetwork.requestBalance();
                     return true;
                 }
@@ -552,7 +553,7 @@ public final class EconomyScreen extends Screen {
                 }
                 int formX = tx + 190;
                 int inputTop = ty + 92;
-                if (mouseX >= formX && mouseX < tx + (right - left - 18) - 10
+                if (mouseX >= formX && mouseX < right - 28
                         && mouseY >= inputTop && mouseY < inputTop + 27) {
                     transferAmountFocused = true;
                     return true;
