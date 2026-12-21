@@ -73,15 +73,45 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
                         INDEX idx_minepolis_transactions_operation (operation_id),
                         CONSTRAINT chk_minepolis_transaction_amount CHECK (amount > 0)
                     ) ENGINE=InnoDB
+                    DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
                     """;
             try (Connection connection = dataSource.getConnection();
                  Statement statement = connection.createStatement()) {
                 statement.execute(sql);
                 statement.execute(transactionsSql);
+                ensureTransactionReasonUtf8(connection, statement);
             } catch (SQLException exception) {
                 throw new AccountPersistenceException("Could not initialize the accounts table.", exception);
             }
         }, databaseExecutor);
+    }
+
+    /**
+     * Migrates installations where the transaction table was created with a
+     * legacy charset (for example latin1). Existing transaction rows are kept.
+     */
+    private static void ensureTransactionReasonUtf8(Connection connection, Statement statement)
+            throws SQLException {
+        String charsetSql = """
+                SELECT CHARACTER_SET_NAME
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'minepolis_transactions'
+                  AND COLUMN_NAME = 'reason'
+                """;
+        try (ResultSet resultSet = statement.executeQuery(charsetSql)) {
+            if (!resultSet.next()) {
+                throw new SQLException("Transaction reason column was not created.");
+            }
+            String charset = resultSet.getString(1);
+            if (!"utf8mb4".equalsIgnoreCase(charset)) {
+                statement.execute("""
+                        ALTER TABLE minepolis_transactions
+                        MODIFY reason VARCHAR(255)
+                        CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+                        """);
+            }
+        }
     }
 
     @Override
