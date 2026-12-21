@@ -1,6 +1,11 @@
 dependencies {
     compileOnly 'io.papermc.paper:paper-api:1.21.1-R0.1-SNAPSHOT'
     implementation project(':common')
+
+    // Runtime database pool and MySQL driver; Paper resolves these libraries
+    // from plugin.yml when the plugin is loaded.
+    compileOnly 'com.zaxxer:HikariCP:6.2.1'
+    compileOnly 'com.mysql:mysql-connector-j:9.1.0'
 }
 
 tasks.named('jar') {
