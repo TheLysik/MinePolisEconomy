@@ -55,9 +55,29 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
                     ) ENGINE=InnoDB
                     """.formatted(TABLE_NAME);
 
+            String transactionsSql = """
+                    CREATE TABLE IF NOT EXISTS minepolis_transactions (
+                        id CHAR(36) NOT NULL,
+                        operation_id CHAR(36) NOT NULL,
+                        player_uuid CHAR(36) NOT NULL,
+                        counterparty_uuid CHAR(36) NULL,
+                        actor_uuid CHAR(36) NULL,
+                        type VARCHAR(32) NOT NULL,
+                        amount DECIMAL(19, 4) NOT NULL,
+                        balance_before DECIMAL(19, 4) NOT NULL,
+                        balance_after DECIMAL(19, 4) NOT NULL,
+                        reason VARCHAR(255) NOT NULL,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (id),
+                        INDEX idx_minepolis_transactions_player_time (player_uuid, created_at, id),
+                        INDEX idx_minepolis_transactions_operation (operation_id),
+                        CONSTRAINT chk_minepolis_transaction_amount CHECK (amount > 0)
+                    ) ENGINE=InnoDB
+                    """;
             try (Connection connection = dataSource.getConnection();
                  Statement statement = connection.createStatement()) {
                 statement.execute(sql);
+                statement.execute(transactionsSql);
             } catch (SQLException exception) {
                 throw new AccountPersistenceException("Could not initialize the accounts table.", exception);
             }
