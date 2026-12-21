@@ -27,6 +27,7 @@ public final class CosmeticRenderHandler {
     public static void onRenderPlayer(RenderPlayerEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         Player localPlayer = minecraft.player;
+        if (!CosmeticsClientState.visible()) return;
         Player renderedPlayer = event.getEntity();
         if (localPlayer == null || minecraft.level == null) return;
         if (localPlayer.distanceToSqr(renderedPlayer) > MAX_RENDER_DISTANCE_SQUARED) return;
