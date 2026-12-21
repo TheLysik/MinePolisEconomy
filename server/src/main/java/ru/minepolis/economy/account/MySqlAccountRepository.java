@@ -137,12 +137,22 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
 
     @Override
     public CompletionStage<AccountOperationResult> deposit(UUID playerId, BigDecimal amount) {
-        return updateBalance(playerId, amount, true);
+        return deposit(playerId, amount, null, "Начисление средств");
+    }
+
+    @Override
+    public CompletionStage<AccountOperationResult> deposit(UUID playerId, BigDecimal amount, UUID actorId, String reason) {
+        return updateBalance(playerId, amount, true, actorId, reason);
     }
 
     @Override
     public CompletionStage<AccountOperationResult> withdraw(UUID playerId, BigDecimal amount) {
-        return updateBalance(playerId, amount, false);
+        return withdraw(playerId, amount, null, "Снятие средств");
+    }
+
+    @Override
+    public CompletionStage<AccountOperationResult> withdraw(UUID playerId, BigDecimal amount, UUID actorId, String reason) {
+        return updateBalance(playerId, amount, false, actorId, reason);
     }
 
     @Override
