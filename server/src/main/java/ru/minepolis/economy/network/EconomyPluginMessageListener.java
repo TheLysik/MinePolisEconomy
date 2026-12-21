@@ -155,6 +155,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                         sendContractResult(player, "FAILED", UUID.randomUUID());
                     } else sendContractResult(player, result.status().name(),
                             result.contract() == null ? UUID.randomUUID() : result.contract().id());
+                    handleContractsList(player, 1, service);
                 }));
     }
 
@@ -173,6 +174,13 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 if (error != null) plugin.getLogger().log(Level.WARNING, "Contract action failed: " + request.action(), error);
                 sendContractResult(player, "FAILED", request.contractId());
             } else sendContractResult(player, result.status().name(), request.contractId());
+            int refreshFilter = switch (request.action()) {
+                case "ACCEPT" -> 0;
+                case "SUBMIT" -> 2;
+                case "COMPLETE", "CANCEL" -> 1;
+                default -> 0;
+            };
+            handleContractsList(player, refreshFilter, service);
         }));
     }
 
