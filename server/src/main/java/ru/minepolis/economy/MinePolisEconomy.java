@@ -144,13 +144,24 @@ public final class MinePolisEconomy extends JavaPlugin {
             repository.close();
         }
 
+        CompletableFuture<MySqlAccountRepository> startup = databaseStartup;
+        if (startup != null && !startup.isDone()) {
+            // Keep the executor alive until schema initialization has finished.
+            // Otherwise initializeSchema() could be rejected during server shutdown.
+            startup.whenComplete((readyRepository, error) -> shutdownDatabaseExecutor());
+        } else {
+            shutdownDatabaseExecutor();
+        }
+
+        getLogger().info("MinePolis Economy disabled.");
+    }
+
+    private void shutdownDatabaseExecutor() {
         ExecutorService executor = databaseExecutor;
         databaseExecutor = null;
         if (executor != null) {
             executor.shutdown();
         }
-
-        getLogger().info("MinePolis Economy disabled.");
     }
 
     private static Throwable unwrap(Throwable throwable) {
