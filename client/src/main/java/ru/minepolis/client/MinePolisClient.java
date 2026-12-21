@@ -39,6 +39,12 @@ public final class MinePolisClient {
             GLFW.GLFW_KEY_K,
             "key.categories.misc"
     );
+    private static final KeyMapping TOGGLE_COSMETICS = new KeyMapping(
+            "key.minepolis.toggle_cosmetics",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_O,
+            "key.categories.misc"
+    );
 
     public MinePolisClient(IEventBus modEventBus) {
         modEventBus.addListener(this::registerKeyMappings);
@@ -71,6 +77,7 @@ public final class MinePolisClient {
     private void registerKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(OPEN_ECONOMY);
         event.register(OPEN_COSMETICS);
+        event.register(TOGGLE_COSMETICS);
     }
 
     private void onClientTick(ClientTickEvent.Post event) {
@@ -85,6 +92,15 @@ public final class MinePolisClient {
         }
         while (OPEN_COSMETICS.consumeClick()) {
             if (minecraft.screen == null) minecraft.setScreen(new CosmeticsScreen());
+        }
+        while (TOGGLE_COSMETICS.consumeClick()) {
+            boolean visible = CosmeticsClientState.toggleVisibility();
+            if (minecraft.player != null) {
+                minecraft.player.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal(visible
+                                ? "§aЧужие аксессуары включены"
+                                : "§eЧужие аксессуары скрыты"), true);
+            }
         }
     }
 }
