@@ -129,7 +129,7 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
                         + formatBalance(result.account().balance()) + " " + currencyName(result.account().balance()));
                 if (target.isOnline() && !target.equals(sender)) {
                     target.sendMessage("§eТвой баланс изменён администратором. Новый баланс: §f"
-                            + formatBalance(result.account().balance()));
+                            + formatBalance(result.account().balance()) + " " + currencyName(result.account().balance()));
                 }
                 return;
             }
