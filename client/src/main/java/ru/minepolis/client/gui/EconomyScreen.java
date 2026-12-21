@@ -197,10 +197,25 @@ public final class EconomyScreen extends Screen {
     private void renderBalanceOverview(GuiGraphics graphics, int x, int y, int right,
                                         int mouseX, int mouseY) {
         int cardBottom = y + 104;
-        graphics.fill(x, y, right, cardBottom, 0xFF050505);
+        graphics.fill(x, y, right, cardBottom, 0xFF080B12);
         drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
-        graphics.fill(x + 1, y + 10, x + 3, cardBottom - 10, SECTION_COLORS[0]);
-        graphics.drawString(font, "ТЕКУЩИЙ БАЛАНС", x + 14, y + 12, MUTED_COLOR);
+
+        // A restrained city-at-night hero panel: all geometry is drawn locally,
+        // so the screen has no external image or runtime-loading dependency.
+        graphics.fill(x + 1, y + 1, right - 1, y + 34, 0xFF18283C);
+        graphics.fill(x + 1, y + 34, right - 1, cardBottom - 1, 0xFF101722);
+        for (int i = 0; i < 7; i++) {
+            int bx = right - 150 + i * 19;
+            int bh = 13 + (i * 11 % 31);
+            graphics.fill(bx, y + 67 - bh, bx + 12, y + 67, 0xFF26394D);
+            graphics.fill(bx + 3, y + 67 - bh + 5, bx + 5, y + 67 - bh + 8, 0xFF91B7D1);
+            graphics.fill(bx + 8, y + 67 - bh + 5, bx + 10, y + 67 - bh + 8, 0xFF91B7D1);
+        }
+        graphics.fill(x + 1, y + 67, right - 1, y + 68, 0xFF4A6880);
+        graphics.fill(x + 1, y + 68, right - 1, cardBottom - 1, 0xFF0A1019);
+        graphics.drawString(font, "MINEPOLIS  /  CITY SERVICES", x + 14, y + 10, 0xFFB8D7F2);
+        graphics.drawString(font, "ТВОЙ ГОРОД. ТВОИ ПРАВИЛА.", x + 14, y + 25, TEXT_COLOR);
+        graphics.drawString(font, "ТЕКУЩИЙ БАЛАНС", x + 14, y + 78, MUTED_COLOR);
 
         switch (EconomyClientState.status()) {
             case READY -> {
@@ -211,28 +226,17 @@ public final class EconomyScreen extends Screen {
                 DecimalFormat format = new DecimalFormat(pattern,
                         DecimalFormatSymbols.getInstance(Locale.US));
                 graphics.drawString(font, format.format(balance),
-                        x + 14, y + 34, TEXT_COLOR);
-                graphics.drawString(font,
-                        EconomyClientState.currencySymbol() + "  "
-                                + CurrencyFormatter.formatName(balance, EconomyClientState.currencyName()),
-                        x + 14, y + 57, ACCENT_COLOR);
-                graphics.drawString(font, "Средства доступны для переводов и покупок.",
-                        x + 14, y + 79, MUTED_COLOR);
+                        x + 14, y + 89, TEXT_COLOR);
+                String currency = EconomyClientState.currencySymbol() + "  "
+                        + CurrencyFormatter.formatName(balance, EconomyClientState.currencyName());
+                graphics.drawString(font, currency, x + 160, y + 89, ACCENT_COLOR);
             }
-            case LOADING -> {
-                graphics.drawString(font, "Загрузка баланса...",
-                        x + 14, y + 40, TEXT_COLOR);
-                graphics.drawString(font, "Ожидаем ответ сервера MinePolis",
-                        x + 14, y + 66, MUTED_COLOR);
-            }
-            case ERROR -> {
-                graphics.drawString(font, "Баланс временно недоступен",
-                        x + 14, y + 40, 0xFFFF7777);
-                graphics.drawString(font, "Код ошибки: " + EconomyClientState.errorCode(),
-                        x + 14, y + 66, MUTED_COLOR);
-            }
+            case LOADING -> graphics.drawString(font, "Загрузка баланса...",
+                    x + 14, y + 89, TEXT_COLOR);
+            case ERROR -> graphics.drawString(font, "Баланс временно недоступен",
+                    x + 14, y + 89, 0xFFFF7777);
             case IDLE -> graphics.drawString(font, "Ожидание запроса...",
-                    x + 14, y + 40, MUTED_COLOR);
+                    x + 14, y + 89, MUTED_COLOR);
         }
 
         int shortcutY = y + 116;
@@ -240,21 +244,45 @@ public final class EconomyScreen extends Screen {
         int gap = 9;
         int cardWidth = (right - x - gap * 2) / 3;
         String[] titles = {"ПЕРЕВОДЫ", "БАНК", "ИСТОРИЯ"};
-        String[] descriptions = {"Отправить Арконы", "Ваш банковский счёт", "Все операции"};
-        int[] colors = {SECTION_COLORS[1], SECTION_COLORS[2], SECTION_COLORS[8]};
+        String[] descriptions = {"Игрокам онлайн", "Счёт и накопления", "Все операции"};
+        int[] sky = {0xFF24445C, 0xFF3D354F, 0xFF354A45};
+        int[] ground = {0xFF101D2A, 0xFF211C2C, 0xFF192722};
+        int[] accents = {0xFF73B7FF, 0xFFFFC96B, 0xFF65D6A0};
+
         for (int i = 0; i < 3; i++) {
             int cardX = x + i * (cardWidth + gap);
             boolean hovered = mouseX >= cardX && mouseX < cardX + cardWidth
                     && mouseY >= shortcutY && mouseY < shortcutBottom;
-            drawBorder(graphics, cardX, shortcutY, cardX + cardWidth, shortcutBottom,
-                    hovered ? colors[i] : 0xFFFFFFFF);
-            graphics.drawString(font, titles[i], cardX + 10, shortcutY + 17,
-                    hovered ? colors[i] : TEXT_COLOR);
-            graphics.drawString(font, descriptions[i], cardX + 10, shortcutY + 42,
-                    MUTED_COLOR);
-            graphics.drawString(font, "ОТКРЫТЬ  →", cardX + 10, shortcutY + 57,
-                    hovered ? colors[i] : 0xFF777E88);
+            drawCityBanner(graphics, cardX, shortcutY, cardX + cardWidth,
+                    shortcutBottom, titles[i], descriptions[i], sky[i], ground[i],
+                    accents[i], hovered);
         }
+    }
+
+    private void drawCityBanner(GuiGraphics graphics, int x, int y, int right, int bottom,
+                                String title, String subtitle, int sky, int ground,
+                                int accent, boolean hovered) {
+        graphics.fill(x, y, right, bottom, ground);
+        graphics.fill(x, y, right, y + 27, sky);
+        int width = right - x;
+        for (int i = 0; i < 6; i++) {
+            int bx = x + 5 + i * Math.max(12, (width - 18) / 6);
+            int buildingHeight = 10 + (i * 13 % 25);
+            graphics.fill(bx, bottom - 5 - buildingHeight, bx + 9,
+                    bottom - 5, 0xFF172331);
+            graphics.fill(bx + 3, bottom - 2 - buildingHeight,
+                    bx + 5, bottom - 1 - buildingHeight, accent);
+        }
+        graphics.fill(x, bottom - 5, right, bottom, 0xFF0A0D12);
+        graphics.fill(x, y + 27, right, y + 28, accent);
+        if (hovered) {
+            graphics.fill(x, y, right, bottom, 0x332FFFFFF);
+        }
+        drawBorder(graphics, x, y, right, bottom, hovered ? accent : 0xFFFFFFFF);
+        graphics.drawString(font, title, x + 8, y + 9, TEXT_COLOR);
+        graphics.drawString(font, subtitle, x + 8, y + 22, 0xFFD4DCE5);
+        graphics.drawString(font, "ОТКРЫТЬ  →", x + 8, bottom - 17,
+                hovered ? accent : 0xFFE0E5EA);
     }
 
     private void renderHistory(GuiGraphics graphics, int x, int y, int right, int bottom) {
