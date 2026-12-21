@@ -68,7 +68,7 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
             target = player;
         } else {
             if (!sender.hasPermission(ADMIN_PERMISSION)) {
-                sender.sendMessage("§cУ тебя нет прав查看 баланса другого игрока.");
+                sender.sendMessage("§cУ тебя нет прав на просмотр баланса другого игрока.");
                 return;
             }
             target = findOnlinePlayer(args[1]);
