@@ -276,7 +276,7 @@ public final class EconomyScreen extends Screen {
         graphics.fill(x, bottom - 5, right, bottom, 0xFF0A0D12);
         graphics.fill(x, y + 27, right, y + 28, accent);
         if (hovered) {
-            graphics.fill(x, y, right, bottom, 0x332FFFFFF);
+            graphics.fill(x, y, right, bottom, 0x33FFFFFF);
         }
         drawBorder(graphics, x, y, right, bottom, hovered ? accent : 0xFFFFFFFF);
         graphics.drawString(font, title, x + 8, y + 9, TEXT_COLOR);
