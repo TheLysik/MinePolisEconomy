@@ -15,7 +15,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.logging.Level;
 
@@ -78,15 +77,13 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
             }
         }
 
-        CompletionStage<Optional<EconomyAccount>> operation =
-                plugin.getAccountService().findAccount(target.getUniqueId());
+        CompletionStage<EconomyAccount> operation =
+                plugin.getAccountService().getOrCreateAccount(target.getUniqueId());
         completeOnMainThread(operation, sender, (account, error) -> {
             if (error != null) {
                 reportFailure(sender, "Не удалось получить баланс.", error);
-            } else if (account.isEmpty()) {
-                sender.sendMessage("§cАккаунт игрока ещё не создан. Пусть он зайдёт на сервер.");
             } else {
-                sendBalance(sender, target.getName(), account.orElseThrow());
+                sendBalance(sender, target.getName(), (EconomyAccount) account);
             }
         });
     }
@@ -112,9 +109,11 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        CompletionStage<AccountOperationResult> operation = deposit
-                ? plugin.getAccountService().deposit(target.getUniqueId(), amount)
-                : plugin.getAccountService().withdraw(target.getUniqueId(), amount);
+        CompletionStage<AccountOperationResult> operation = plugin.getAccountService()
+                .getOrCreateAccount(target.getUniqueId())
+                .thenCompose(ignored -> deposit
+                        ? plugin.getAccountService().deposit(target.getUniqueId(), amount)
+                        : plugin.getAccountService().withdraw(target.getUniqueId(), amount));
 
         completeOnMainThread(operation, sender, (result, error) -> {
             if (error != null) {
@@ -166,7 +165,11 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
         }
 
         CompletionStage<TransferOperationResult> operation = plugin.getAccountService()
-                .transfer(player.getUniqueId(), recipient.getUniqueId(), amount);
+                .getOrCreateAccount(player.getUniqueId())
+                .thenCompose(ignored -> plugin.getAccountService()
+                        .getOrCreateAccount(recipient.getUniqueId()))
+                .thenCompose(ignored -> plugin.getAccountService()
+                        .transfer(player.getUniqueId(), recipient.getUniqueId(), amount));
 
         completeOnMainThread(operation, sender, (result, error) -> {
             if (error != null) {
@@ -212,6 +215,10 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
                 return null;
             }
             int decimalPlaces = plugin.getEconomySettings().decimalPlaces();
+            if (amount.compareTo(new BigDecimal("999999999999999.9999")) > 0) {
+                sender.sendMessage("§cСумма превышает максимально допустимое значение.");
+                return null;
+            }
             if (amount.stripTrailingZeros().scale() > decimalPlaces) {
                 sender.sendMessage("§cДля этой валюты разрешено знаков после запятой: "
                         + decimalPlaces + ".");
