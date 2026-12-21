@@ -67,7 +67,15 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
             return;
         }
 
-        plugin.getAccountService().getOrCreateAccount(playerId)
+        final ru.minepolis.economy.account.AccountService accountService;
+        try {
+            accountService = plugin.getAccountService();
+        } catch (IllegalStateException exception) {
+            sendError(player, "database_not_ready");
+            return;
+        }
+
+        accountService.getOrCreateAccount(playerId)
                 .whenComplete((account, error) -> {
                     if (error != null || account == null) {
                         if (error != null) {

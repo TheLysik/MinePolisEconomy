@@ -45,6 +45,14 @@ public final class MinePolisEconomy extends JavaPlugin {
             return;
         }
 
+        // Register the channel before the asynchronous database startup so
+        // clients joining early can still receive a clear "not ready" response.
+        pluginMessageListener = new EconomyPluginMessageListener(this);
+        getServer().getMessenger().registerIncomingPluginChannel(
+                this, EconomyProtocol.CHANNEL, pluginMessageListener);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, EconomyProtocol.CHANNEL);
+        getServer().getPluginManager().registerEvents(pluginMessageListener, this);
+
         databaseExecutor = Executors.newFixedThreadPool(
                 Math.min(databaseSettings.maximumPoolSize(), 4),
                 runnable -> {
@@ -138,12 +146,6 @@ public final class MinePolisEconomy extends JavaPlugin {
 
         // A player may have joined while the asynchronous database startup
         // was running, before the listener could be registered.
-        pluginMessageListener = new EconomyPluginMessageListener(this);
-        getServer().getMessenger().registerIncomingPluginChannel(
-                this, EconomyProtocol.CHANNEL, pluginMessageListener);
-        getServer().getMessenger().registerOutgoingPluginChannel(this, EconomyProtocol.CHANNEL);
-        getServer().getPluginManager().registerEvents(pluginMessageListener, this);
-
         getLogger().info("Paper <-> NeoForge economy messaging is enabled.");
         getServer().getOnlinePlayers().forEach(
                 player -> joinListener.loadAccount(player.getUniqueId())

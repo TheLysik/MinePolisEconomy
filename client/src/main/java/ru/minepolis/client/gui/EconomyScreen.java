@@ -17,9 +17,8 @@ import java.util.List;
 /**
  * Main MinePolis economy window.
  *
- * This first UI milestone establishes the screen layout and navigation.
- * Values are intentionally not fabricated: live account data will be
- * rendered after the Paper <-> NeoForge protocol is implemented.
+ * This screen displays server-provided account data. It never calculates
+ * or changes authoritative balances on the client.
  */
 public final class EconomyScreen extends Screen {
 
