@@ -13,7 +13,6 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import org.lwjgl.glfw.GLFW;
 import ru.minepolis.client.gui.EconomyScreen;
-import ru.minepolis.client.gui.CosmeticsScreen;
 import ru.minepolis.client.cosmetics.CosmeticRenderHandler;
 import ru.minepolis.client.network.CosmeticsClientState;
 import ru.minepolis.client.network.EconomyClientNetwork;
@@ -31,12 +30,6 @@ public final class MinePolisClient {
             "key.minepolis.open_menu",
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_M,
-            "key.categories.misc"
-    );
-    private static final KeyMapping OPEN_COSMETICS = new KeyMapping(
-            "key.minepolis.open_cosmetics",
-            InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_K,
             "key.categories.misc"
     );
     private static final KeyMapping TOGGLE_COSMETICS = new KeyMapping(
@@ -76,7 +69,6 @@ public final class MinePolisClient {
 
     private void registerKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(OPEN_ECONOMY);
-        event.register(OPEN_COSMETICS);
         event.register(TOGGLE_COSMETICS);
     }
 
@@ -89,9 +81,6 @@ public final class MinePolisClient {
             } else if (minecraft.screen instanceof EconomyScreen screen) {
                 screen.requestClose();
             }
-        }
-        while (OPEN_COSMETICS.consumeClick()) {
-            if (minecraft.screen == null) minecraft.setScreen(new CosmeticsScreen());
         }
         while (TOGGLE_COSMETICS.consumeClick()) {
             boolean visible = CosmeticsClientState.toggleVisibility();
