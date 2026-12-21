@@ -45,6 +45,7 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
                 case "give" -> handleAdminMutation(sender, args, true);
                 case "take" -> handleAdminMutation(sender, args, false);
                 case "pay" -> handlePay(sender, args);
+                case "history", "transactions" -> handleHistory(sender, args);
                 default -> sendUsage(sender);
             }
         } catch (IllegalStateException exception) {
@@ -110,11 +111,13 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
+        java.util.UUID actorId = sender instanceof Player actor ? actor.getUniqueId() : null;
+        String reason = deposit ? "Административное начисление" : "Административное снятие";
         CompletionStage<AccountOperationResult> operation = plugin.getAccountService()
                 .getOrCreateAccount(target.getUniqueId())
                 .thenCompose(ignored -> deposit
-                        ? plugin.getAccountService().deposit(target.getUniqueId(), amount)
-                        : plugin.getAccountService().withdraw(target.getUniqueId(), amount));
+                        ? plugin.getAccountService().deposit(target.getUniqueId(), amount, actorId, reason)
+                        : plugin.getAccountService().withdraw(target.getUniqueId(), amount, actorId, reason));
 
         completeOnMainThread(operation, sender, (result, error) -> {
             if (error != null) {
@@ -204,6 +207,53 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
         });
     }
 
+    private void handleHistory(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("§cИстория доступна только игроку.");
+            return;
+        }
+        if (args.length > 2) {
+            sender.sendMessage("§cИспользование: /eco history [страница]");
+            return;
+        }
+        int page = 1;
+        if (args.length == 2) {
+            try {
+                page = Integer.parseInt(args[1]);
+                if (page < 1 || page > 100000) throw new NumberFormatException();
+            } catch (NumberFormatException exception) {
+                sender.sendMessage("§cНомер страницы должен быть от 1 до 100000.");
+                return;
+            }
+        }
+        final int currentPage = page;
+        CompletionStage<List<ru.minepolis.economy.account.EconomyTransaction>> operation =
+                plugin.getAccountService().findRecentTransactions(player.getUniqueId(), 10, (page - 1) * 10);
+        completeOnMainThread(operation, sender, (entries, error) -> {
+            if (error != null) {
+                reportFailure(sender, "Не удалось загрузить историю операций.", error);
+                return;
+            }
+            sender.sendMessage("§d§lMinePolis §8» §fИстория операций §7(страница " + currentPage + ")");
+            if (entries.isEmpty()) {
+                sender.sendMessage("§7На этой странице операций нет.");
+                return;
+            }
+            for (var entry : entries) {
+                String sign = switch (entry.type()) {
+                    case "TRANSFER_SENT", "ADMIN_WITHDRAW" -> "§c−";
+                    case "TRANSFER_RECEIVED", "ADMIN_DEPOSIT" -> "§a+";
+                    default -> "§f";
+                };
+                String other = entry.counterpartyId() == null ? "" : " §7(" + entry.counterpartyId().toString().substring(0, 8) + ")";
+                sender.sendMessage(sign + formatMoney(entry.amount()) + other + " §8| §7" + entry.reason());
+                sender.sendMessage("  §8Баланс: §f" + formatBalance(entry.balanceBefore()) + " §7→ §f"
+                        + formatBalance(entry.balanceAfter()) + " §8| §7" + entry.createdAt());
+            }
+            sender.sendMessage("§7Следующая: §f/eco history " + (currentPage + 1));
+        });
+    }
+
     private BigDecimal parseAmount(CommandSender sender, String input) {
         if (input.length() > 32) {
             sender.sendMessage("§cСлишком длинное значение суммы.");
@@ -285,6 +335,7 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§d§lMinePolis Economy §8— §fкоманды:");
         sender.sendMessage("§f/eco balance §7— свой баланс");
         sender.sendMessage("§f/eco pay <игрок> <сумма> §7— перевод игроку");
+        sender.sendMessage("§f/eco history [страница] §7— история операций");
         if (sender.hasPermission(ADMIN_PERMISSION)) {
             sender.sendMessage("§f/eco balance <игрок> §7— баланс игрока");
             sender.sendMessage("§f/eco give <игрок> <сумма> §7— начислить деньги");
@@ -300,7 +351,7 @@ public final class EconomyCommand implements CommandExecutor, TabCompleter {
             String[] args
     ) {
         if (args.length == 1) {
-            List<String> options = new ArrayList<>(List.of("balance", "pay"));
+            List<String> options = new ArrayList<>(List.of("balance", "pay", "history"));
             if (sender.hasPermission(ADMIN_PERMISSION)) {
                 options.addAll(List.of("give", "take"));
             }
