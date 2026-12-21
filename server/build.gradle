@@ -8,6 +8,7 @@ dependencies {
     compileOnly 'com.mysql:mysql-connector-j:9.1.0'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testImplementation 'io.papermc.paper:paper-api:1.21.1-R0.1-SNAPSHOT'
 }
 
 tasks.named('test') {
