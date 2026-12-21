@@ -7,6 +7,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 import ru.minepolis.common.EconomyProtocol;
 import ru.minepolis.economy.account.AccountService;
+import ru.minepolis.economy.command.EconomyCommand;
 import ru.minepolis.economy.account.MySqlAccountRepository;
 import ru.minepolis.economy.listener.PlayerJoinListener;
 import ru.minepolis.economy.network.EconomyPluginMessageListener;
@@ -42,6 +43,9 @@ public final class MinePolisEconomy extends JavaPlugin {
         }
 
         pluginMessageListener = new EconomyPluginMessageListener(this);
+        EconomyCommand economyCommand = new EconomyCommand(this);
+        getCommand("eco").setExecutor(economyCommand);
+        getCommand("eco").setTabCompleter(economyCommand);
         getServer().getMessenger().registerIncomingPluginChannel(
                 this, EconomyProtocol.REQUEST_CHANNEL, pluginMessageListener);
         getServer().getMessenger().registerOutgoingPluginChannel(this, EconomyProtocol.RESPONSE_CHANNEL);
