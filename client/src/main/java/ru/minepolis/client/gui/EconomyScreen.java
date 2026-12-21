@@ -444,7 +444,7 @@ public final class EconomyScreen extends Screen {
                 (buttonMiddle + 5 + right - 12) / 2, buttonTop + 8,
                 actionable ? 0xFF73B7FF : 0xFF555555);
 
-        int statusY = buttonTop + 32;
+        int statusY = buttonTop + 27;
         switch (EconomyClientState.bankStatus()) {
             case IDLE, LOADING -> graphics.drawString(font, "Загружаем банковский счёт...",
                     x + 12, statusY, MUTED_COLOR);
@@ -468,6 +468,7 @@ public final class EconomyScreen extends Screen {
 
     private String formatBankBalance(BigDecimal value) {
         if (value == null) return EconomyClientState.bankStatus() == EconomyClientState.BankStatus.ERROR
+                || EconomyClientState.status() == EconomyClientState.Status.ERROR
                 ? "Недоступно" : "Загрузка...";
         String pattern = EconomyClientState.decimalPlaces() == 0
                 ? "#,##0" : "#,##0." + "0".repeat(EconomyClientState.decimalPlaces());
@@ -777,6 +778,7 @@ public final class EconomyScreen extends Screen {
                 int index = (int) ((mouseY - navY) / NAV_ROW_HEIGHT);
                 if (mouseY >= navY && index >= 0 && index < SECTIONS.size()
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
+                    if (activeSection == 2 && index != 2) bankAmountFocused = false;
                     activeSection = index;
                     if (activeSection == 8) EconomyClientNetwork.requestHistory(0);
                     if (activeSection == 2) {

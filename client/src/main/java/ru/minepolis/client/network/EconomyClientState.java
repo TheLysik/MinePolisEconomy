@@ -73,11 +73,11 @@ public final class EconomyClientState {
         bankOperationAmount = amount;
         bankOperationCode = null;
     }
-    public static void setBankOperationResult(String status, String amount,
+    public static void setBankOperationResult(String resultStatus, String amount,
                                                BigDecimal wallet, BigDecimal bank) {
-        bankOperationCode = status;
+        bankOperationCode = resultStatus;
         bankOperationAmount = amount;
-        bankOperationStatus = "SUCCESS".equals(status)
+        bankOperationStatus = "SUCCESS".equals(resultStatus)
                 ? BankOperationStatus.SUCCESS : BankOperationStatus.ERROR;
         if (bank != null) setBankBalance(bank);
         if (wallet != null) {

@@ -111,12 +111,12 @@ public final class EconomyClientNetwork {
                 EconomyClientState.setHistoryError(response.code());
             else if (EconomyClientState.playersStatus() == EconomyClientState.PlayersStatus.LOADING)
                 EconomyClientState.setPlayersError();
+            else if (EconomyClientState.bankOperationStatus() == EconomyClientState.BankOperationStatus.PENDING)
+                EconomyClientState.setBankOperationError(response.code());
             else if (EconomyClientState.transferStatus() == EconomyClientState.TransferStatus.PENDING)
                 EconomyClientState.setTransferError(response.code());
             else if (EconomyClientState.bankStatus() == EconomyClientState.BankStatus.LOADING)
                 EconomyClientState.setBankError(response.code());
-            else if (EconomyClientState.bankOperationStatus() == EconomyClientState.BankOperationStatus.PENDING)
-                EconomyClientState.setBankOperationError(response.code());
             else EconomyClientState.setError(response.code());
         }
     }
