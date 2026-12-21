@@ -72,7 +72,7 @@ public final class CosmeticPreviewItems {
             case "heaven_wings" -> Items.ELYTRA;
             case "royal_crown" -> Items.DIAMOND_HELMET;
             case "cosmos_lord" -> Items.END_ROD;
-            case "great_phoenix" -> Items.PHOENIX_SPAWN_EGG;
+            case "great_phoenix" -> Items.BLAZE_SPAWN_EGG;
             case "dragon_wings" -> Items.DRAGON_HEAD;
             case "reaper_aura" -> Items.NETHERITE_HOE;
             case "time_guardian" -> Items.CLOCK;
