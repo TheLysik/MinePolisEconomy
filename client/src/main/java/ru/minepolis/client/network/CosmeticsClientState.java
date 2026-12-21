@@ -12,6 +12,7 @@ public final class CosmeticsClientState {
     private static List<EconomyMessage.CosmeticEntry> entries = List.of();
     private static String lastStatus;
     private static boolean loading;
+    private static volatile boolean visible = true;
     private static final Map<UUID, String> EQUIPPED_BY_PLAYER = new ConcurrentHashMap<>();
 
     private CosmeticsClientState() { }
@@ -25,6 +26,8 @@ public final class CosmeticsClientState {
     public static List<EconomyMessage.CosmeticEntry> entries() { return entries; }
     public static String lastStatus() { return lastStatus; }
     public static boolean loading() { return loading; }
+    public static boolean visible() { return visible; }
+    public static boolean toggleVisibility() { visible = !visible; return visible; }
     public static boolean isOwned(String id) {
         return entries.stream().anyMatch(entry -> entry.accessoryId().equals(id) && entry.owned());
     }
