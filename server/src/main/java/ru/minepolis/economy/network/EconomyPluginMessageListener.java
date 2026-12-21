@@ -149,6 +149,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 sendError(player, "cosmetics_unavailable");
                 return;
             }
+            broadcastCosmeticState(playerId, snapshot.equippedAccessoryId());
             java.util.Set<String> owned = new java.util.HashSet<>(snapshot.ownedAccessoryIds());
             List<EconomyMessage.CosmeticEntry> entries = AccessoryCatalog.all().stream()
                     .map(item -> new EconomyMessage.CosmeticEntry(item.id(), owned.contains(item.id()),
@@ -456,7 +457,15 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        plugin.getCosmeticsRepository().load(player.getUniqueId()).whenComplete((snapshot, error) -> {
+        final ru.minepolis.economy.cosmetics.MySqlCosmeticsRepository repository;
+        try {
+            repository = plugin.getCosmeticsRepository();
+        } catch (IllegalStateException databaseNotReady) {
+            // The player can join while asynchronous database startup is still running.
+            // Their collection request will synchronize the equipped state later.
+            return;
+        }
+        repository.load(player.getUniqueId()).whenComplete((snapshot, error) -> {
             if (error != null || snapshot == null) {
                 if (error != null) plugin.getLogger().log(Level.WARNING,
                         "Could not restore equipped cosmetic for " + player.getUniqueId(), error);
