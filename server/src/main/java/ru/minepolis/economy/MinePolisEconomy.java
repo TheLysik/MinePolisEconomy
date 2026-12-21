@@ -7,6 +7,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 import ru.minepolis.economy.account.AccountService;
 import ru.minepolis.economy.account.MySqlAccountRepository;
+import ru.minepolis.economy.listener.PlayerJoinListener;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -91,25 +92,60 @@ public final class MinePolisEconomy extends JavaPlugin {
                 return;
             }
 
+            // Publish the repository before scheduling the main-thread setup.
+            // If shutdown races with this callback, onDisable() can still close it.
+            accountRepository = repository;
+
             if (shuttingDown) {
                 repository.close();
+                accountRepository = null;
                 return;
             }
 
-            accountRepository = repository;
-            accountService = new AccountService(
-                    repository,
-                    economySettings.startingBalance(),
-                    economySettings.decimalPlaces()
-            );
-
-            getLogger().info("MySQL connected. Account table is ready.");
-            getLogger().info("MinePolis Economy enabled.");
-            getLogger().info("Currency: " + economySettings.currencyName()
-                    + " (" + economySettings.currencySymbol() + ")");
-            getLogger().info("Starting balance: "
-                    + economySettings.startingBalance().toPlainString());
+            try {
+                getServer().getScheduler().runTask(this, () -> initializeEconomy(repository));
+            } catch (RuntimeException exception) {
+                getLogger().severe("Could not schedule economy initialization: "
+                        + exception.getMessage());
+                repository.close();
+                accountRepository = null;
+            }
         });
+    }
+
+    /**
+     * Must run on the server thread because it registers Bukkit listeners
+     * and accesses the online player collection.
+     */
+    private void initializeEconomy(MySqlAccountRepository repository) {
+        if (shuttingDown || !isEnabled() || accountRepository != repository) {
+            repository.close();
+            return;
+        }
+
+        AccountService service = new AccountService(
+                repository,
+                economySettings.startingBalance(),
+                economySettings.decimalPlaces()
+        );
+        accountService = service;
+
+        PlayerJoinListener joinListener = new PlayerJoinListener(this);
+        getServer().getPluginManager().registerEvents(joinListener, this);
+
+        // A player may have joined while the asynchronous database startup
+        // was running, before the listener could be registered.
+        getServer().getOnlinePlayers().forEach(
+                player -> joinListener.loadAccount(player.getUniqueId())
+        );
+
+        getLogger().info("MySQL connected. Account table is ready.");
+        getLogger().info("Player account loading is enabled.");
+        getLogger().info("MinePolis Economy enabled.");
+        getLogger().info("Currency: " + economySettings.currencyName()
+                + " (" + economySettings.currencySymbol() + ")");
+        getLogger().info("Starting balance: "
+                + economySettings.startingBalance().toPlainString());
     }
 
     /**
