@@ -5,7 +5,6 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -30,8 +29,7 @@ public final class MinePolisClient {
             "key.categories.misc"
     );
 
-    public MinePolisClient() {
-        IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
+    public MinePolisClient(IEventBus modEventBus) {
         modEventBus.addListener(this::registerKeyMappings);
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
     }
