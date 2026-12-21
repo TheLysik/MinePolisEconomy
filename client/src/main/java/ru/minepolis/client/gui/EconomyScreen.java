@@ -4,6 +4,13 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import ru.minepolis.client.network.EconomyClientNetwork;
+import ru.minepolis.client.network.EconomyClientState;
+
+import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 
 import java.util.List;
 
@@ -47,6 +54,7 @@ public final class EconomyScreen extends Screen {
 
     @Override
     protected void init() {
+        EconomyClientNetwork.requestBalance();
         left = (width - PANEL_WIDTH) / 2;
         top = (height - PANEL_HEIGHT) / 2;
 
@@ -108,10 +116,37 @@ public final class EconomyScreen extends Screen {
     private void renderBalanceOverview(GuiGraphics graphics, int x, int y) {
         graphics.fill(x, y, left + PANEL_WIDTH - 22, y + 112, 0xFF222A37);
         graphics.drawString(font, "ТЕКУЩИЙ БАЛАНС", x + 16, y + 15, MUTED_COLOR);
-        graphics.drawString(font, "—", x + 16, y + 39, TEXT_COLOR);
-        graphics.drawString(font, "Арконов", x + 16, y + 62, ACCENT_COLOR);
-        graphics.drawString(font, "Ожидание данных от сервера Paper",
-                x + 16, y + 88, MUTED_COLOR);
+        switch (EconomyClientState.status()) {
+            case READY -> {
+                BigDecimal balance = EconomyClientState.balance();
+                String pattern = EconomyClientState.decimalPlaces() == 0
+                        ? "#,##0"
+                        : "#,##0." + "0".repeat(EconomyClientState.decimalPlaces());
+                DecimalFormat format = new DecimalFormat(pattern,
+                        DecimalFormatSymbols.getInstance(Locale.US));
+                graphics.drawString(font, format.format(balance),
+                        x + 16, y + 39, TEXT_COLOR);
+                graphics.drawString(font,
+                        EconomyClientState.currencySymbol() + "  " + EconomyClientState.currencyName(),
+                        x + 16, y + 62, ACCENT_COLOR);
+                graphics.drawString(font, "Данные получены с сервера Paper",
+                        x + 16, y + 88, MUTED_COLOR);
+            }
+            case LOADING -> {
+                graphics.drawString(font, "Загрузка баланса...",
+                        x + 16, y + 39, TEXT_COLOR);
+                graphics.drawString(font, "Запрос отправлен серверу MinePolis",
+                        x + 16, y + 70, MUTED_COLOR);
+            }
+            case ERROR -> {
+                graphics.drawString(font, "Баланс временно недоступен",
+                        x + 16, y + 39, 0xFFFF7777);
+                graphics.drawString(font, "Код: " + EconomyClientState.errorCode(),
+                        x + 16, y + 70, MUTED_COLOR);
+            }
+            case IDLE -> graphics.drawString(font, "Ожидание запроса...",
+                    x + 16, y + 39, MUTED_COLOR);
+        }
     }
 
     private void renderComingSoon(GuiGraphics graphics, int x, int y) {

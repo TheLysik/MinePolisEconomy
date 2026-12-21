@@ -3,9 +3,9 @@
 
 currency:
   # Display name of the server currency.
-  name: "MinePolis Coin"
+  name: "Арконы"
   # Short symbol displayed next to amounts.
-  symbol: "$"
+  symbol: "✦"
 
 economy:
   # Balance assigned to a player when their account is first created.

@@ -15,8 +15,8 @@ public record EconomySettings(
         BigDecimal startingBalance,
         int decimalPlaces
 ) {
-    private static final String DEFAULT_CURRENCY_NAME = "MinePolis Coin";
-    private static final String DEFAULT_CURRENCY_SYMBOL = "$";
+    private static final String DEFAULT_CURRENCY_NAME = "Арконы";
+    private static final String DEFAULT_CURRENCY_SYMBOL = "✦";
     private static final BigDecimal DEFAULT_STARTING_BALANCE = new BigDecimal("100.00");
     private static final int DEFAULT_DECIMAL_PLACES = 2;
 

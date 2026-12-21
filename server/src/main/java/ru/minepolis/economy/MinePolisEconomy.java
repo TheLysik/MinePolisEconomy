@@ -8,6 +8,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import ru.minepolis.economy.account.AccountService;
 import ru.minepolis.economy.account.MySqlAccountRepository;
 import ru.minepolis.economy.listener.PlayerJoinListener;
+import ru.minepolis.economy.network.EconomyPluginMessageListener;
+import ru.minepolis.common.EconomyProtocol;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -27,6 +29,7 @@ public final class MinePolisEconomy extends JavaPlugin {
     private ExecutorService databaseExecutor;
     private CompletableFuture<MySqlAccountRepository> databaseStartup;
     private volatile boolean shuttingDown;
+    private EconomyPluginMessageListener pluginMessageListener;
 
     @Override
     public void onEnable() {
@@ -135,6 +138,13 @@ public final class MinePolisEconomy extends JavaPlugin {
 
         // A player may have joined while the asynchronous database startup
         // was running, before the listener could be registered.
+        pluginMessageListener = new EconomyPluginMessageListener(this);
+        getServer().getMessenger().registerIncomingPluginChannel(
+                this, EconomyProtocol.CHANNEL, pluginMessageListener);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, EconomyProtocol.CHANNEL);
+        getServer().getPluginManager().registerEvents(pluginMessageListener, this);
+
+        getLogger().info("Paper <-> NeoForge economy messaging is enabled.");
         getServer().getOnlinePlayers().forEach(
                 player -> joinListener.loadAccount(player.getUniqueId())
         );
@@ -173,6 +183,10 @@ public final class MinePolisEconomy extends JavaPlugin {
     public void onDisable() {
         shuttingDown = true;
         accountService = null;
+
+        getServer().getMessenger().unregisterIncomingPluginChannel(this);
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this);
+        pluginMessageListener = null;
 
         MySqlAccountRepository repository = accountRepository;
         accountRepository = null;

@@ -10,6 +10,12 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 import ru.minepolis.client.gui.EconomyScreen;
+import ru.minepolis.client.network.EconomyClientNetwork;
+import ru.minepolis.client.network.EconomyClientState;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import ru.minepolis.client.network.EconomyPayload;
 
 /**
  * NeoForge client entry point.
@@ -31,7 +37,23 @@ public final class MinePolisClient {
 
     public MinePolisClient(IEventBus modEventBus) {
         modEventBus.addListener(this::registerKeyMappings);
+        modEventBus.addListener(this::registerPayloads);
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
+        NeoForge.EVENT_BUS.addListener(this::onClientLoggingOut);
+    }
+
+    private void registerPayloads(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar("1").optional();
+        registrar.playToServer(EconomyPayload.TYPE, EconomyPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    // Paper handles this vanilla plugin message through Bukkit's Messenger API.
+                });
+        registrar.playToClient(EconomyPayload.TYPE, EconomyPayload.STREAM_CODEC,
+                (payload, context) -> EconomyClientNetwork.handleServerPayload(payload));
+    }
+
+    private void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        EconomyClientState.reset();
     }
 
     private void registerKeyMappings(RegisterKeyMappingsEvent event) {
