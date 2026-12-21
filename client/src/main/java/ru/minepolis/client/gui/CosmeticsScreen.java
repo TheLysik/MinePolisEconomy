@@ -1,5 +1,7 @@
 package ru.minepolis.client.gui;
 
+import com.mojang.math.Axis;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -85,6 +87,7 @@ public final class CosmeticsScreen extends Screen {
         ItemStack preview = CosmeticPreviewItems.iconFor(selected);
         graphics.pose().pushPose();
         graphics.pose().translate(previewLeft + 116, top + 132, 200);
+        graphics.pose().mulPose(Axis.YP.rotationDegrees((Util.getMillis() % 8000L) * 0.045F));
         graphics.pose().scale(4.0F, 4.0F, 1.0F);
         graphics.renderItem(preview, 0, 0);
         graphics.pose().popPose();
