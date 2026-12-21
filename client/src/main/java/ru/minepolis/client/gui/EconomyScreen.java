@@ -234,7 +234,7 @@ public final class EconomyScreen extends Screen {
         }
         graphics.drawString(font, "ДОБРО ПОЖАЛОВАТЬ В MINEPOLIS", x + 20, y + 17, TEXT_COLOR);
         graphics.drawString(font, "Строй. Развивайся. Создавай своё будущее.", x + 20, y + 40, MUTED_COLOR);
-        drawContractButton(graphics, x + 20, y + 60, 112, 22, "МОЙ БАЛАНС  →", true,
+        drawContractButton(graphics, x + 20, y + 60, 112, 22, "ОТКРЫТЬ БАНК  →", true,
                 mouseX, mouseY, 0xFFB77AFF);
 
         int statsY = heroBottom + 10;
@@ -913,8 +913,8 @@ public final class EconomyScreen extends Screen {
                 int heroBottom = overviewY + 91;
                 if (mouseY >= overviewY + 60 && mouseY < overviewY + 82
                         && mouseX >= overviewX + 20 && mouseX < overviewX + 132) {
-                    activeSection = 8;
-                    EconomyClientNetwork.requestHistory(0);
+                    activeSection = 2;
+                    EconomyClientNetwork.requestBankBalance();
                     return true;
                 }
                 int statsBottom = heroBottom + 10 + 57;
