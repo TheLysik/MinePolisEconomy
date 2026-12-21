@@ -53,7 +53,7 @@ public final class EconomyScreen extends Screen {
     private static final List<Section> SECTIONS = List.of(
             new Section("Мой баланс", "Ваш счёт и доступные средства.", "ФИНАНСЫ"),
             new Section("Переводы", "Перевод Арконов другим игрокам.", "ФИНАНСЫ"),
-            new Section("Банк", "Хранение средств, пополнение и снятие.", "ФИНАНСЫ"),
+            new Section("Банк", "Перемещайте Арконы между кошельком и банковским счётом.", "ФИНАНСЫ"),
             new Section("Контракты", "Задания игроков и получение наград.", "ГОРОД"),
             new Section("Недвижимость", "Ваша недвижимость и доход от неё.", "ГОРОД"),
             new Section("Магазин аксессуаров", "Покупка и экипировка аксессуаров.", "КОЛЛЕКЦИЯ"),
@@ -129,12 +129,12 @@ public final class EconomyScreen extends Screen {
                 bottom - 24, CORNER_RADIUS - 1, SIDEBAR_COLOR);
         graphics.fill(left + SIDEBAR_WIDTH, top + 44,
                 left + SIDEBAR_WIDTH + 1, bottom - 30, 0xFF555555);
-        drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 58, top + 11, "↻", true);
-        drawHeaderControl(graphics, mouseX, mouseY, right - 32, top + 11, "×", false);
+        drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 66, top + 9, "↻", true);
+        drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 36, top + 9, "×", false);
 
-        drawText(graphics, "MINEPOLIS", left + 16, top + 10, TEXT_COLOR);
+        graphics.drawString(font, Component.literal("MINEPOLIS").withStyle(Style.EMPTY.withBold(true)),
+                left + 16, top + 8, TEXT_COLOR);
         graphics.drawString(font, "ГОРОДСКАЯ СИСТЕМА", left + 16, top + 26, ACCENT_COLOR);
-        graphics.drawString(font, "ЕДИНЫЙ ПОРТАЛ ГОРОДА", contentX, top + 17, MUTED_COLOR);
 
         renderNavigation(graphics, uiMouseX, uiMouseY);
 
@@ -145,7 +145,7 @@ public final class EconomyScreen extends Screen {
         graphics.drawString(font, section.description(), contentX, contentY + 21, MUTED_COLOR);
 
         if (activeSection == 0) {
-            renderBalanceOverview(graphics, contentX, contentY + 46, contentRight);
+            renderBalanceOverview(graphics, contentX, contentY + 46, contentRight, uiMouseX, uiMouseY);
         } else if (activeSection == 8) {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 1) {
@@ -156,7 +156,6 @@ public final class EconomyScreen extends Screen {
             renderSectionPlaceholder(graphics, contentX, contentY + 46, contentRight, bottom);
         }
 
-        graphics.drawString(font, "M  —  ЗАКРЫТЬ", left + 16, bottom - 16, MUTED_COLOR);
 
         super.render(graphics, uiMouseX, uiMouseY, partialTick);
         graphics.pose().popPose();
@@ -187,8 +186,9 @@ public final class EconomyScreen extends Screen {
         }
     }
 
-    private void renderBalanceOverview(GuiGraphics graphics, int x, int y, int right) {
-        int cardBottom = Math.min(y + 104, top + panelHeight - 38);
+    private void renderBalanceOverview(GuiGraphics graphics, int x, int y, int right,
+                                        int mouseX, int mouseY) {
+        int cardBottom = y + 104;
         graphics.fill(x, y, right, cardBottom, 0xFF050505);
         drawBorder(graphics, x, y, right, cardBottom, 0xFF626A75);
         graphics.fill(x + 1, y + 10, x + 3, cardBottom - 10, SECTION_COLORS[0]);
@@ -208,6 +208,8 @@ public final class EconomyScreen extends Screen {
                         EconomyClientState.currencySymbol() + "  "
                                 + CurrencyFormatter.formatName(balance, EconomyClientState.currencyName()),
                         x + 14, y + 57, ACCENT_COLOR);
+                graphics.drawString(font, "Средства доступны для переводов и покупок.",
+                        x + 14, y + 79, MUTED_COLOR);
             }
             case LOADING -> {
                 graphics.drawString(font, "Загрузка баланса...",
@@ -225,6 +227,26 @@ public final class EconomyScreen extends Screen {
                     x + 14, y + 40, MUTED_COLOR);
         }
 
+        int shortcutY = y + 116;
+        int shortcutBottom = y + 190;
+        int gap = 9;
+        int cardWidth = (right - x - gap * 2) / 3;
+        String[] titles = {"ПЕРЕВОДЫ", "БАНК", "ИСТОРИЯ"};
+        String[] descriptions = {"Отправить Арконы", "Ваш банковский счёт", "Все операции"};
+        int[] colors = {SECTION_COLORS[1], SECTION_COLORS[2], SECTION_COLORS[8]};
+        for (int i = 0; i < 3; i++) {
+            int cardX = x + i * (cardWidth + gap);
+            boolean hovered = mouseX >= cardX && mouseX < cardX + cardWidth
+                    && mouseY >= shortcutY && mouseY < shortcutBottom;
+            drawBorder(graphics, cardX, shortcutY, cardX + cardWidth, shortcutBottom,
+                    hovered ? colors[i] : 0xFF626A75);
+            graphics.drawString(font, titles[i], cardX + 10, shortcutY + 17,
+                    hovered ? colors[i] : TEXT_COLOR);
+            graphics.drawString(font, descriptions[i], cardX + 10, shortcutY + 42,
+                    MUTED_COLOR);
+            graphics.drawString(font, "ОТКРЫТЬ  →", cardX + 10, shortcutY + 57,
+                    hovered ? colors[i] : 0xFF777E88);
+        }
     }
 
     private void renderHistory(GuiGraphics graphics, int x, int y, int right, int bottom) {
@@ -459,8 +481,7 @@ public final class EconomyScreen extends Screen {
                     case ERROR -> graphics.drawString(font, bankOperationErrorText(
                                     EconomyClientState.bankOperationCode()),
                             x + 12, statusY, 0xFFFF8585);
-                    default -> graphics.drawString(font, "Средства перемещаются между кошельком и банком.",
-                            x + 12, statusY, MUTED_COLOR);
+                    default -> { }
                 }
             }
         }
@@ -537,12 +558,15 @@ public final class EconomyScreen extends Screen {
 
     private void drawHeaderControl(GuiGraphics graphics, int mouseX, int mouseY,
                                    int x, int y, String label, boolean refresh) {
-        boolean hovered = mouseX >= x && mouseX < x + 20 && mouseY >= y && mouseY < y + 20;
+        boolean hovered = mouseX >= x && mouseX < x + 24 && mouseY >= y && mouseY < y + 24;
         int accent = refresh ? 0xFF65D6A0 : 0xFFFF8585;
-        graphics.fill(x, y, x + 20, y + 20, 0xFF050505);
-        drawBorder(graphics, x, y, x + 20, y + 20, 0xFF777777);
-        graphics.drawCenteredString(font, label, x + 10, y + 6,
+        graphics.pose().pushPose();
+        graphics.pose().translate(x + 12.0F, y + 12.0F, 0.0F);
+        float glyphScale = refresh ? 1.45F : 1.35F;
+        graphics.pose().scale(glyphScale, glyphScale, 1.0F);
+        graphics.drawCenteredString(font, label, 0, -4,
                 hovered ? accent : TEXT_COLOR);
+        graphics.pose().popPose();
     }
 
     private static int withAlpha(int color, int alpha) {
@@ -654,17 +678,81 @@ public final class EconomyScreen extends Screen {
             mouseX = width / 2.0 + (mouseX - width / 2.0) / scale;
             mouseY = height / 2.0 + (mouseY - height / 2.0) / scale;
             int right = left + panelWidth;
-            if (mouseY >= top + 11 && mouseY < top + 31) {
-                if (mouseX >= right - 58 && mouseX < right - 38) {
+            if (mouseY >= top + 9 && mouseY < top + 33) {
+                if (mouseX >= right - 66 && mouseX < right - 42) {
                     if (activeSection == 8) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else EconomyClientNetwork.requestBalance();
                     return true;
                 }
-                if (mouseX >= right - 32 && mouseX < right - 12) {
+                if (mouseX >= right - 36 && mouseX < right - 12) {
                     onClose();
                     return true;
+                }
+            }
+
+
+            int navX = left + 10;
+            int navY = top + 53;
+            int navWidth = SIDEBAR_WIDTH - 20;
+            if (mouseX >= navX && mouseX < navX + navWidth
+                    && mouseY >= navY && mouseY < navY + SECTIONS.size() * NAV_ROW_HEIGHT) {
+                int index = (int) ((mouseY - navY) / NAV_ROW_HEIGHT);
+                if (index >= 0 && index < SECTIONS.size()
+                        && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
+                    if (activeSection == 2 && index != 2) bankAmountFocused = false;
+                    activeSection = index;
+                    if (activeSection == 8) EconomyClientNetwork.requestHistory(0);
+                    if (activeSection == 2) {
+                        bankAmount = "";
+                        bankAmountFocused = false;
+                        EconomyClientNetwork.requestBankBalance();
+                    }
+                    if (activeSection == 1) {
+                        EconomyClientNetwork.requestPlayers();
+                        selectedPlayerIndex = -1;
+                        playerScroll = 0;
+                        transferConfirm = false;
+                        transferAmountFocused = false;
+                    }
+                    if (activeSection == 0) {
+                        transferAmountFocused = false;
+                        bankAmountFocused = false;
+                    }
+                    return true;
+                }
+            }
+
+            if (activeSection == 0) {
+                int overviewX = left + SIDEBAR_WIDTH + 18;
+                int overviewY = top + 65 + 46;
+                int shortcutY = overviewY + 116;
+                int shortcutBottom = overviewY + 190;
+                int shortcutGap = 9;
+                int shortcutWidth = (right - 18 - overviewX - shortcutGap * 2) / 3;
+                if (mouseY >= shortcutY && mouseY < shortcutBottom) {
+                    for (int i = 0; i < 3; i++) {
+                        int cardX = overviewX + i * (shortcutWidth + shortcutGap);
+                        if (mouseX >= cardX && mouseX < cardX + shortcutWidth) {
+                            activeSection = switch (i) {
+                                case 0 -> 1;
+                                case 1 -> 2;
+                                default -> 8;
+                            };
+                            if (activeSection == 1) {
+                                EconomyClientNetwork.requestPlayers();
+                                selectedPlayerIndex = -1;
+                                playerScroll = 0;
+                                transferConfirm = false;
+                            } else if (activeSection == 2) {
+                                EconomyClientNetwork.requestBankBalance();
+                            } else {
+                                EconomyClientNetwork.requestHistory(0);
+                            }
+                            return true;
+                        }
+                    }
                 }
             }
 
@@ -770,31 +858,6 @@ public final class EconomyScreen extends Screen {
                 }
             }
 
-            int navX = left + 10;
-            int navY = top + 53;
-            int navWidth = SIDEBAR_WIDTH - 20;
-
-            if (mouseX >= navX && mouseX < navX + navWidth) {
-                int index = (int) ((mouseY - navY) / NAV_ROW_HEIGHT);
-                if (mouseY >= navY && index >= 0 && index < SECTIONS.size()
-                        && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
-                    if (activeSection == 2 && index != 2) bankAmountFocused = false;
-                    activeSection = index;
-                    if (activeSection == 8) EconomyClientNetwork.requestHistory(0);
-                    if (activeSection == 2) {
-                        bankAmount = "";
-                        bankAmountFocused = false;
-                        EconomyClientNetwork.requestBankBalance();
-                    }
-                    if (activeSection == 1) {
-                        EconomyClientNetwork.requestPlayers();
-                        selectedPlayerIndex = -1;
-                        playerScroll = 0;
-                        transferConfirm = false;
-                    }
-                    return true;
-                }
-            }
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
