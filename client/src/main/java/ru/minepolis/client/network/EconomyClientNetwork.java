@@ -186,7 +186,7 @@ public final class EconomyClientNetwork {
         } else if (message instanceof EconomyMessage.CosmeticPurchaseResponse response) {
             CosmeticsClientState.setStatus(response.status());
             if (response.balance() != null) {
-                EconomyClientState.setBalance(response.balance(), "Арконы", "✦", 2);
+                EconomyClientState.updateBalance(response.balance());
             }
         } else if (message instanceof EconomyMessage.CosmeticEquipResponse response) {
             CosmeticsClientState.setStatus(response.status());
