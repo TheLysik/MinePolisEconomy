@@ -944,7 +944,6 @@ public final class EconomyScreen extends Screen {
                             EconomyClientNetwork.requestHistory(0);
                         }
                         return true;
-                        }
                     }
                 }
             }
