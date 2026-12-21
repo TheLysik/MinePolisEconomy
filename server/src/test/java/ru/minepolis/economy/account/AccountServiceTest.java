@@ -162,10 +162,63 @@ class AccountServiceTest {
         assertEquals(1, repository.accounts.size());
     }
 
+    @Test
+    void transfersFundsBetweenExistingAccounts() {
+        InMemoryAccountRepository repository = new InMemoryAccountRepository();
+        UUID senderId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
+        repository.seed(senderId, new BigDecimal("10.00"));
+        repository.seed(recipientId, new BigDecimal("2.00"));
+        AccountService service = new AccountService(repository, BigDecimal.ZERO, 2);
+
+        TransferOperationResult result = service.transfer(
+                senderId, recipientId, new BigDecimal("3.50")).toCompletableFuture().join();
+
+        assertEquals(TransferOperationResult.Status.SUCCESS, result.status());
+        assertEquals(new BigDecimal("6.50"), result.senderAccount().balance());
+        assertEquals(new BigDecimal("5.50"), result.recipientAccount().balance());
+    }
+
+    @Test
+    void rejectsInvalidAndSelfTransfersWithoutCallingRepository() {
+        InMemoryAccountRepository repository = new InMemoryAccountRepository();
+        AccountService service = new AccountService(repository, BigDecimal.ZERO, 2);
+        UUID playerId = UUID.randomUUID();
+
+        assertEquals(TransferOperationResult.Status.SAME_ACCOUNT,
+                service.transfer(playerId, playerId, new BigDecimal("1.00"))
+                        .toCompletableFuture().join().status());
+        assertEquals(TransferOperationResult.Status.INVALID_AMOUNT,
+                service.transfer(playerId, UUID.randomUUID(), new BigDecimal("0.001"))
+                        .toCompletableFuture().join().status());
+        assertEquals(TransferOperationResult.Status.INVALID_AMOUNT,
+                service.transfer(playerId, UUID.randomUUID(), BigDecimal.ZERO)
+                        .toCompletableFuture().join().status());
+        assertEquals(0, repository.transferCalls);
+    }
+
+    @Test
+    void transferDoesNotChangeBalancesWhenFundsAreInsufficient() {
+        InMemoryAccountRepository repository = new InMemoryAccountRepository();
+        UUID senderId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
+        repository.seed(senderId, new BigDecimal("1.00"));
+        repository.seed(recipientId, new BigDecimal("2.00"));
+        AccountService service = new AccountService(repository, BigDecimal.ZERO, 2);
+
+        TransferOperationResult result = service.transfer(
+                senderId, recipientId, new BigDecimal("1.01")).toCompletableFuture().join();
+
+        assertEquals(TransferOperationResult.Status.INSUFFICIENT_FUNDS, result.status());
+        assertEquals(new BigDecimal("1.00"), repository.accounts.get(senderId).balance());
+        assertEquals(new BigDecimal("2.00"), repository.accounts.get(recipientId).balance());
+    }
+
     private static final class InMemoryAccountRepository implements AccountRepository {
         private final Map<UUID, EconomyAccount> accounts = new HashMap<>();
         private int depositCalls;
         private int withdrawCalls;
+        private int transferCalls;
         private BigDecimal lastStartingBalance;
         private BigDecimal lastDepositAmount;
 
@@ -221,5 +274,31 @@ class AccountServiceTest {
             return CompletableFuture.completedFuture(new AccountOperationResult(
                     AccountOperationResult.Status.SUCCESS, updated));
         }
+        @Override
+        public CompletionStage<TransferOperationResult> transfer(
+                UUID senderId, UUID recipientId, BigDecimal amount) {
+            transferCalls++;
+            EconomyAccount sender = accounts.get(senderId);
+            EconomyAccount recipient = accounts.get(recipientId);
+            if (sender == null) {
+                return CompletableFuture.completedFuture(new TransferOperationResult(
+                        TransferOperationResult.Status.SENDER_NOT_FOUND, null, recipient));
+            }
+            if (recipient == null) {
+                return CompletableFuture.completedFuture(new TransferOperationResult(
+                        TransferOperationResult.Status.RECIPIENT_NOT_FOUND, sender, null));
+            }
+            if (sender.balance().compareTo(amount) < 0) {
+                return CompletableFuture.completedFuture(new TransferOperationResult(
+                        TransferOperationResult.Status.INSUFFICIENT_FUNDS, sender, recipient));
+            }
+            EconomyAccount updatedSender = sender.withBalance(sender.balance().subtract(amount), UPDATED_AT);
+            EconomyAccount updatedRecipient = recipient.withBalance(recipient.balance().add(amount), UPDATED_AT);
+            accounts.put(senderId, updatedSender);
+            accounts.put(recipientId, updatedRecipient);
+            return CompletableFuture.completedFuture(new TransferOperationResult(
+                    TransferOperationResult.Status.SUCCESS, updatedSender, updatedRecipient));
+        }
+
     }
 }

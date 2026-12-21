@@ -9,10 +9,6 @@ import java.util.concurrent.CompletionStage;
 
 /**
  * Validates economy operations before delegating persistence to a repository.
- *
- * This class contains business-level amount validation. Atomicity and
- * concurrency safety remain the responsibility of the repository
- * implementation.
  */
 public final class AccountService {
 
@@ -20,14 +16,9 @@ public final class AccountService {
     private final BigDecimal startingBalance;
     private final int decimalPlaces;
 
-    public AccountService(
-            AccountRepository repository,
-            BigDecimal startingBalance,
-            int decimalPlaces
-    ) {
+    public AccountService(AccountRepository repository, BigDecimal startingBalance, int decimalPlaces) {
         this.repository = Objects.requireNonNull(repository, "repository");
-        BigDecimal validatedStartingBalance =
-                Objects.requireNonNull(startingBalance, "startingBalance");
+        BigDecimal validatedStartingBalance = Objects.requireNonNull(startingBalance, "startingBalance");
 
         if (validatedStartingBalance.signum() < 0) {
             throw new IllegalArgumentException("Starting balance cannot be negative.");
@@ -45,36 +36,44 @@ public final class AccountService {
         this.startingBalance = validatedStartingBalance.setScale(decimalPlaces);
     }
 
-    /**
-     * Returns an existing account or creates it with the configured
-     * starting balance. The repository guarantees this operation is unique.
-     */
     public CompletionStage<EconomyAccount> getOrCreateAccount(UUID playerId) {
-        return repository.createIfAbsent(
-                Objects.requireNonNull(playerId, "playerId"),
-                startingBalance
-        );
+        return repository.createIfAbsent(Objects.requireNonNull(playerId, "playerId"), startingBalance);
     }
 
-    /**
-     * Finds an account without creating one.
-     */
     public CompletionStage<Optional<EconomyAccount>> findAccount(UUID playerId) {
         return repository.findByPlayerId(Objects.requireNonNull(playerId, "playerId"));
     }
 
-    /**
-     * Deposits a positive amount with the configured currency precision.
-     */
     public CompletionStage<AccountOperationResult> deposit(UUID playerId, BigDecimal amount) {
         return executeBalanceOperation(playerId, amount, true);
     }
 
-    /**
-     * Withdraws a positive amount with the configured currency precision.
-     */
     public CompletionStage<AccountOperationResult> withdraw(UUID playerId, BigDecimal amount) {
         return executeBalanceOperation(playerId, amount, false);
+    }
+
+    /**
+     * Transfers funds between existing player accounts.
+     * The repository is responsible for committing both balance changes atomically.
+     */
+    public CompletionStage<TransferOperationResult> transfer(
+            UUID senderId,
+            UUID recipientId,
+            BigDecimal amount
+    ) {
+        Objects.requireNonNull(senderId, "senderId");
+        Objects.requireNonNull(recipientId, "recipientId");
+
+        if (senderId.equals(recipientId)) {
+            return CompletableFuture.completedFuture(new TransferOperationResult(
+                    TransferOperationResult.Status.SAME_ACCOUNT, null, null));
+        }
+        if (!isValidAmount(amount)) {
+            return CompletableFuture.completedFuture(new TransferOperationResult(
+                    TransferOperationResult.Status.INVALID_AMOUNT, null, null));
+        }
+
+        return repository.transfer(senderId, recipientId, amount.setScale(decimalPlaces));
     }
 
     private CompletionStage<AccountOperationResult> executeBalanceOperation(
@@ -97,9 +96,7 @@ public final class AccountService {
     }
 
     private boolean isValidAmount(BigDecimal amount) {
-        return amount != null
-                && amount.signum() > 0
-                && !hasExcessPrecision(amount, decimalPlaces);
+        return amount != null && amount.signum() > 0 && !hasExcessPrecision(amount, decimalPlaces);
     }
 
     private static boolean hasExcessPrecision(BigDecimal amount, int decimalPlaces) {

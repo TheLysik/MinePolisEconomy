@@ -16,13 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 
-/**
- * MySQL-backed account repository.
- *
- * All JDBC work is dispatched to the supplied executor. Balance mutations use
- * conditional SQL updates, so concurrent withdrawals cannot overdraw an
- * account even when they originate from different server threads.
- */
+/** MySQL-backed account repository. All JDBC work runs on the database executor. */
 public final class MySqlAccountRepository implements AccountRepository, AutoCloseable {
 
     private static final String TABLE_NAME = "minepolis_accounts";
@@ -31,37 +25,22 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
     private final Executor databaseExecutor;
     private final HikariDataSource ownedDataSource;
 
-    /**
-     * Creates a repository using a caller-managed data source.
-     */
     public MySqlAccountRepository(DataSource dataSource, Executor databaseExecutor) {
         this(dataSource, databaseExecutor, null);
     }
 
-    /**
-     * Creates a repository that also owns and closes the supplied Hikari pool.
-     */
-    public MySqlAccountRepository(
-            HikariDataSource dataSource,
-            Executor databaseExecutor,
-            boolean ownsDataSource
-    ) {
+    public MySqlAccountRepository(HikariDataSource dataSource, Executor databaseExecutor, boolean ownsDataSource) {
         this(dataSource, databaseExecutor, ownsDataSource ? dataSource : null);
     }
 
-    private MySqlAccountRepository(
-            DataSource dataSource,
-            Executor databaseExecutor,
-            HikariDataSource ownedDataSource
-    ) {
+    private MySqlAccountRepository(DataSource dataSource, Executor databaseExecutor,
+                                   HikariDataSource ownedDataSource) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
         this.databaseExecutor = Objects.requireNonNull(databaseExecutor, "databaseExecutor");
         this.ownedDataSource = ownedDataSource;
     }
 
-    /**
-     * Creates the account table if it does not already exist.
-     */
+    /** Creates the account table if it does not already exist. */
     public CompletionStage<Void> initializeSchema() {
         return CompletableFuture.runAsync(() -> {
             String sql = """
@@ -88,19 +67,14 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
     @Override
     public CompletionStage<Optional<EconomyAccount>> findByPlayerId(UUID playerId) {
         Objects.requireNonNull(playerId, "playerId");
-
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "SELECT player_uuid, balance, created_at, updated_at FROM " + TABLE_NAME + " WHERE player_uuid = ?";
-
+            String sql = "SELECT player_uuid, balance, created_at, updated_at FROM "
+                    + TABLE_NAME + " WHERE player_uuid = ?";
             try (Connection connection = dataSource.getConnection();
                  PreparedStatement statement = connection.prepareStatement(sql)) {
                 statement.setString(1, playerId.toString());
-
                 try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        return Optional.empty();
-                    }
-                    return Optional.of(mapAccount(resultSet));
+                    return resultSet.next() ? Optional.of(mapAccount(resultSet)) : Optional.empty();
                 }
             } catch (SQLException exception) {
                 throw new AccountPersistenceException("Could not load account " + playerId + ".", exception);
@@ -112,22 +86,20 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
     public CompletionStage<EconomyAccount> createIfAbsent(UUID playerId, BigDecimal startingBalance) {
         Objects.requireNonNull(playerId, "playerId");
         requireNonNegative(startingBalance, "startingBalance");
-
         return CompletableFuture.supplyAsync(() -> {
             String insertSql = """
                     INSERT INTO %s (player_uuid, balance)
                     VALUES (?, ?)
                     ON DUPLICATE KEY UPDATE player_uuid = VALUES(player_uuid)
                     """.formatted(TABLE_NAME);
-            String selectSql = "SELECT player_uuid, balance, created_at, updated_at FROM " + TABLE_NAME + " WHERE player_uuid = ?";
-
+            String selectSql = "SELECT player_uuid, balance, created_at, updated_at FROM "
+                    + TABLE_NAME + " WHERE player_uuid = ?";
             try (Connection connection = dataSource.getConnection()) {
                 try (PreparedStatement insert = connection.prepareStatement(insertSql)) {
                     insert.setString(1, playerId.toString());
                     insert.setBigDecimal(2, startingBalance);
                     insert.executeUpdate();
                 }
-
                 try (PreparedStatement select = connection.prepareStatement(selectSql)) {
                     select.setString(1, playerId.toString());
                     try (ResultSet resultSet = select.executeQuery()) {
@@ -153,19 +125,97 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
         return updateBalance(playerId, amount, false);
     }
 
+    @Override
+    public CompletionStage<TransferOperationResult> transfer(
+            UUID senderId, UUID recipientId, BigDecimal amount) {
+        Objects.requireNonNull(senderId, "senderId");
+        Objects.requireNonNull(recipientId, "recipientId");
+        requirePositive(amount, "amount");
+
+        return CompletableFuture.supplyAsync(() -> {
+            try (Connection connection = dataSource.getConnection()) {
+                connection.setAutoCommit(false);
+                try {
+                    // Lock in a deterministic order to reduce deadlocks when two players
+                    // attempt to transfer to each other at the same time.
+                    UUID firstId = senderId.toString().compareTo(recipientId.toString()) < 0
+                            ? senderId : recipientId;
+                    UUID secondId = firstId.equals(senderId) ? recipientId : senderId;
+
+                    EconomyAccount first = lockAccount(connection, firstId);
+                    EconomyAccount second = lockAccount(connection, secondId);
+                    EconomyAccount sender = senderId.equals(firstId) ? first : second;
+                    EconomyAccount recipient = recipientId.equals(firstId) ? first : second;
+
+                    if (sender == null) {
+                        connection.rollback();
+                        return new TransferOperationResult(
+                                TransferOperationResult.Status.SENDER_NOT_FOUND, null, recipient);
+                    }
+                    if (recipient == null) {
+                        connection.rollback();
+                        return new TransferOperationResult(
+                                TransferOperationResult.Status.RECIPIENT_NOT_FOUND, sender, null);
+                    }
+                    if (sender.balance().compareTo(amount) < 0) {
+                        connection.rollback();
+                        return new TransferOperationResult(
+                                TransferOperationResult.Status.INSUFFICIENT_FUNDS, sender, recipient);
+                    }
+
+                    String debitSql = "UPDATE " + TABLE_NAME
+                            + " SET balance = balance - ? WHERE player_uuid = ? AND balance >= ?";
+                    String creditSql = "UPDATE " + TABLE_NAME
+                            + " SET balance = balance + ? WHERE player_uuid = ?";
+
+                    try (PreparedStatement debit = connection.prepareStatement(debitSql);
+                         PreparedStatement credit = connection.prepareStatement(creditSql)) {
+                        debit.setBigDecimal(1, amount);
+                        debit.setString(2, senderId.toString());
+                        debit.setBigDecimal(3, amount);
+                        if (debit.executeUpdate() != 1) {
+                            throw new SQLException("Sender balance changed during a locked transfer.");
+                        }
+
+                        credit.setBigDecimal(1, amount);
+                        credit.setString(2, recipientId.toString());
+                        if (credit.executeUpdate() != 1) {
+                            throw new SQLException("Recipient account disappeared during a locked transfer.");
+                        }
+                    }
+
+                    EconomyAccount updatedSender = selectAccount(connection, senderId);
+                    EconomyAccount updatedRecipient = selectAccount(connection, recipientId);
+                    connection.commit();
+                    return new TransferOperationResult(
+                            TransferOperationResult.Status.SUCCESS, updatedSender, updatedRecipient);
+                } catch (SQLException | RuntimeException exception) {
+                    try {
+                        connection.rollback();
+                    } catch (SQLException rollbackException) {
+                        exception.addSuppressed(rollbackException);
+                    }
+                    throw exception;
+                }
+            } catch (SQLException exception) {
+                throw new AccountPersistenceException(
+                        "Could not transfer funds from " + senderId + " to " + recipientId + ".", exception);
+            }
+        }, databaseExecutor);
+    }
+
     private CompletionStage<AccountOperationResult> updateBalance(
-            UUID playerId,
-            BigDecimal amount,
-            boolean deposit
-    ) {
+            UUID playerId, BigDecimal amount, boolean deposit) {
         Objects.requireNonNull(playerId, "playerId");
         requirePositive(amount, "amount");
 
         return CompletableFuture.supplyAsync(() -> {
             String updateSql = deposit
                     ? "UPDATE " + TABLE_NAME + " SET balance = balance + ? WHERE player_uuid = ?"
-                    : "UPDATE " + TABLE_NAME + " SET balance = balance - ? WHERE player_uuid = ? AND balance >= ?";
-            String selectSql = "SELECT player_uuid, balance, created_at, updated_at FROM " + TABLE_NAME + " WHERE player_uuid = ?";
+                    : "UPDATE " + TABLE_NAME
+                        + " SET balance = balance - ? WHERE player_uuid = ? AND balance >= ?";
+            String selectSql = "SELECT player_uuid, balance, created_at, updated_at FROM "
+                    + TABLE_NAME + " WHERE player_uuid = ?";
 
             try (Connection connection = dataSource.getConnection()) {
                 int updatedRows;
@@ -177,7 +227,6 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
                     }
                     updatedRows = update.executeUpdate();
                 }
-
                 try (PreparedStatement select = connection.prepareStatement(selectSql)) {
                     select.setString(1, playerId.toString());
                     try (ResultSet resultSet = select.executeQuery()) {
@@ -185,7 +234,6 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
                             return new AccountOperationResult(
                                     AccountOperationResult.Status.ACCOUNT_NOT_FOUND, null);
                         }
-
                         EconomyAccount account = mapAccount(resultSet);
                         if (updatedRows == 0 && !deposit) {
                             return new AccountOperationResult(
@@ -200,6 +248,31 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
                                 + " account " + playerId + ".", exception);
             }
         }, databaseExecutor);
+    }
+
+    private EconomyAccount lockAccount(Connection connection, UUID playerId) throws SQLException {
+        String sql = "SELECT player_uuid, balance, created_at, updated_at FROM "
+                + TABLE_NAME + " WHERE player_uuid = ? FOR UPDATE";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, playerId.toString());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? mapAccount(resultSet) : null;
+            }
+        }
+    }
+
+    private EconomyAccount selectAccount(Connection connection, UUID playerId) throws SQLException {
+        String sql = "SELECT player_uuid, balance, created_at, updated_at FROM "
+                + TABLE_NAME + " WHERE player_uuid = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, playerId.toString());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    throw new SQLException("Account disappeared during transfer: " + playerId);
+                }
+                return mapAccount(resultSet);
+            }
+        }
     }
 
     private static EconomyAccount mapAccount(ResultSet resultSet) throws SQLException {
@@ -230,10 +303,6 @@ public final class MySqlAccountRepository implements AccountRepository, AutoClos
         }
     }
 
-    /**
-     * Unchecked wrapper for database failures. Business rejections remain
-     * represented by AccountOperationResult.
-     */
     public static final class AccountPersistenceException extends RuntimeException {
         public AccountPersistenceException(String message, Throwable cause) {
             super(message, cause);
