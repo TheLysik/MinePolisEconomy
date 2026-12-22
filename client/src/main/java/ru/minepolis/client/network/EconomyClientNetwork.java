@@ -139,7 +139,9 @@ public final class EconomyClientNetwork {
             EconomyClientState.setMetroError("invalid_server_response");
             return;
         }
-        if (message instanceof EconomyMessage.BalanceResponse response) {
+        if (message instanceof EconomyMessage.MetroResponse response) {
+            EconomyClientState.setMetro(response);
+        } else if (message instanceof EconomyMessage.BalanceResponse response) {
             EconomyClientState.setBalance(response.balance(), response.currencyName(),
                     response.currencySymbol(), response.decimalPlaces());
         } else if (message instanceof EconomyMessage.HistoryResponse response) {
@@ -158,7 +160,9 @@ public final class EconomyClientNetwork {
             EconomyClientState.setBankOperationResult(response.status(), response.amount(),
                     response.walletBalance(), response.bankBalance());
         } else if (message instanceof EconomyMessage.ErrorResponse response) {
-            if (EconomyClientState.historyStatus() == EconomyClientState.HistoryStatus.LOADING)
+            if (EconomyClientState.metroStatus() == EconomyClientState.MetroStatus.LOADING)
+                EconomyClientState.setMetroError(response.code());
+            else if (EconomyClientState.historyStatus() == EconomyClientState.HistoryStatus.LOADING)
                 EconomyClientState.setHistoryError(response.code());
             else if (EconomyClientState.playersStatus() == EconomyClientState.PlayersStatus.LOADING)
                 EconomyClientState.setPlayersError();
