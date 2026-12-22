@@ -9,6 +9,9 @@ import ru.minepolis.common.EconomyProtocol;
 import ru.minepolis.economy.account.AccountService;
 import ru.minepolis.economy.command.EconomyCommand;
 import ru.minepolis.economy.account.MySqlAccountRepository;
+import ru.minepolis.economy.account.RestrictedOfferService;
+import java.math.BigDecimal;
+import java.util.UUID;
 import ru.minepolis.economy.listener.PlayerJoinListener;
 import ru.minepolis.economy.network.EconomyPluginMessageListener;
 
@@ -23,6 +26,7 @@ public final class MinePolisEconomy extends JavaPlugin {
     private EconomySettings economySettings;
     private volatile AccountService accountService;
     private volatile MySqlAccountRepository accountRepository;
+    private volatile RestrictedOfferService restrictedOfferService;
     private ExecutorService databaseExecutor;
     private CompletableFuture<MySqlAccountRepository> databaseStartup;
     private volatile boolean shuttingDown;
@@ -75,11 +79,15 @@ public final class MinePolisEconomy extends JavaPlugin {
                 .thenCompose(dataSource -> {
                     MySqlAccountRepository repository =
                             new MySqlAccountRepository(dataSource, databaseExecutor, true);
+                    RestrictedOfferService offers = new RestrictedOfferService(dataSource, databaseExecutor);
+                    restrictedOfferService = offers;
 
                     return repository.initializeSchema()
+                            .thenCompose(ignored -> offers.initializeSchema())
                             .thenApply(ignored -> repository)
                             .whenComplete((readyRepository, error) -> {
                                 if (error != null) {
+                                    restrictedOfferService = null;
                                     repository.close();
                                 }
                             });
@@ -166,10 +174,19 @@ public final class MinePolisEconomy extends JavaPlugin {
         return service;
     }
 
+    public RestrictedOfferService getRestrictedOfferService() {
+        RestrictedOfferService service = restrictedOfferService;
+        if (service == null || accountService == null) {
+            throw new IllegalStateException("The database is not ready yet.");
+        }
+        return service;
+    }
+
     @Override
     public void onDisable() {
         shuttingDown = true;
         accountService = null;
+        restrictedOfferService = null;
 
         getServer().getMessenger().unregisterIncomingPluginChannel(this);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
@@ -189,6 +206,85 @@ public final class MinePolisEconomy extends JavaPlugin {
         }
 
         getLogger().info("MinePolis Economy disabled.");
+    }
+
+    private boolean handleRestrictedOffersCommand(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("minepolis.economy.admin")) {
+            sender.sendMessage("§cНедостаточно прав.");
+            return true;
+        }
+        if (args.length < 2) {
+            sender.sendMessage("§e/mp offers create <key> <price> <тираж> <RARITY> <название>");
+            sender.sendMessage("§e/mp offers <disable|enable|archive> <UUID>");
+            return true;
+        }
+        final RestrictedOfferService offers;
+        try {
+            offers = getRestrictedOfferService();
+        } catch (IllegalStateException exception) {
+            sender.sendMessage("§cБаза данных ещё запускается.");
+            return true;
+        }
+
+        String action = args[1].toLowerCase(java.util.Locale.ROOT);
+        if ("create".equals(action)) {
+            if (args.length < 7) {
+                sender.sendMessage("§cИспользование: /mp offers create <key> <price> <тираж> <RARITY> <название>");
+                return true;
+            }
+            final BigDecimal price;
+            final int supply;
+            try {
+                price = new BigDecimal(args[3]);
+                supply = Integer.parseInt(args[4]);
+            } catch (NumberFormatException exception) {
+                sender.sendMessage("§cЦена или тираж указаны неверно.");
+                return true;
+            }
+            String title = String.join(" ", java.util.Arrays.copyOfRange(args, 6, args.length));
+            offers.createOffer(args[2], title, "Эксклюзивное предложение MinePolis.",
+                    args[5].toUpperCase(java.util.Locale.ROOT), price, supply)
+                    .whenComplete((id, error) -> getServer().getScheduler().runTask(this, () -> {
+                        if (error != null) {
+                            getLogger().warning("Could not create restricted offer: " + error.getMessage());
+                            sender.sendMessage("§cНе удалось создать предложение. Проверь ключ, цену и тираж.");
+                        } else sender.sendMessage("§aПредложение создано. ID: §f" + id
+                                + " §7(ключ: " + args[2] + ", тираж: " + supply + ")");
+                    }));
+            return true;
+        }
+
+        if (args.length != 3) {
+            sender.sendMessage("§cУкажи UUID предложения.");
+            return true;
+        }
+        final UUID offerId;
+        try {
+            offerId = UUID.fromString(args[2]);
+        } catch (IllegalArgumentException exception) {
+            sender.sendMessage("§cНекорректный UUID предложения.");
+            return true;
+        }
+        String operation = switch (action) {
+            case "disable" -> "DISABLE";
+            case "enable" -> "ENABLE";
+            case "archive" -> "ARCHIVE";
+            default -> null;
+        };
+        if (operation == null) {
+            sender.sendMessage("§cНеизвестное действие. Используй disable, enable или archive.");
+            return true;
+        }
+        offers.changeStatus(offerId, operation).whenComplete((changed, error) ->
+                getServer().getScheduler().runTask(this, () -> {
+                    if (error != null) {
+                        getLogger().warning("Could not change restricted offer status: " + error.getMessage());
+                        sender.sendMessage("§cНе удалось изменить предложение.");
+                    } else if (!changed) {
+                        sender.sendMessage("§eПредложение не найдено или его статус нельзя изменить.");
+                    } else sender.sendMessage("§aСтатус предложения обновлён.");
+                }));
+        return true;
     }
 
     private void shutdownDatabaseExecutor() {
@@ -218,7 +314,10 @@ public final class MinePolisEconomy extends JavaPlugin {
             return false;
         }
 
-        sender.sendMessage("§d§lMinePolis §8» §fЭкономическая система находится в разработке.");
+        if (args.length > 0 && args[0].equalsIgnoreCase("offers")) {
+            return handleRestrictedOffersCommand(sender, args);
+        }
+        sender.sendMessage("§d§lMinePolis §8» §fИспользование: /mp offers <create|disable|enable|archive>");
         return true;
     }
 }
