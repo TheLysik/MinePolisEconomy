@@ -181,7 +181,7 @@ public final class EconomyProtocol {
                     ArrayList<EconomyMessage.MetroStationEntry> stations = new ArrayList<>(stationCount);
                     for (int i = 0; i < stationCount; i++)
                         stations.add(new EconomyMessage.MetroStationEntry(readString(in, 32), readString(in, 32),
-                                readString(in, 192), in.readUnsignedShort(), in.readUnsignedShort(), in.readUnsignedShort()));
+                                readString(in, 96), in.readUnsignedShort(), in.readUnsignedShort(), in.readUnsignedShort()));
                     yield new EconomyMessage.MetroResponse(lines, stations);
                 }
                 case REQUEST_BANK_BALANCE -> new EconomyMessage.RequestBankBalance();
