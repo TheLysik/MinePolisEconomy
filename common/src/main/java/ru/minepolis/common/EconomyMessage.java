@@ -201,7 +201,8 @@ public sealed interface EconomyMessage permits
             requireText(rarity, 24, "rarity");
             requireText(price, 32, "price");
             requireText(status, 16, "status");
-            new BigDecimal(price);
+            if (new BigDecimal(price).signum() <= 0)
+                throw new IllegalArgumentException("Restricted offer price must be positive.");
             if (totalSupply < 1 || soldCount < 0 || soldCount > totalSupply)
                 throw new IllegalArgumentException("Invalid restricted offer supply.");
             if (ownedSerialNumber != null && (ownedSerialNumber < 1 || ownedSerialNumber > totalSupply))
