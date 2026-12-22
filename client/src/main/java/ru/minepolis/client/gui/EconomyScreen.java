@@ -21,13 +21,6 @@ import java.time.format.DateTimeFormatter;
 import ru.minepolis.common.EconomyMessage;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
-import com.mojang.math.Axis;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 
 /**
  * Main MinePolis window. Navigation is deliberately independent from the
