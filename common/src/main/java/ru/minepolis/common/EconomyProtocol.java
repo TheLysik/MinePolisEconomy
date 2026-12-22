@@ -35,6 +35,14 @@ public final class EconomyProtocol {
     private static final int CONTRACT_OPERATION_RESPONSE = 18;
     private static final int REQUEST_METRO = 19;
     private static final int METRO_RESPONSE = 20;
+    private static final int REQUEST_COSMETICS = 21;
+    private static final int COSMETICS_RESPONSE = 22;
+    private static final int REQUEST_COSMETIC_PURCHASE = 23;
+    private static final int REQUEST_COSMETIC_EQUIP = 24;
+    private static final int REQUEST_COSMETIC_UNEQUIP = 25;
+    private static final int COSMETIC_ACTION_RESPONSE = 26;
+    private static final int REQUEST_COSMETIC_PLAYERS = 27;
+    private static final int COSMETIC_PLAYERS_RESPONSE = 28;
 
     private EconomyProtocol() { }
 
@@ -135,6 +143,38 @@ public final class EconomyProtocol {
                         writeString(out, entry.reason(), 240);
                         out.writeLong(entry.createdAtEpochMilli());
                     }
+                } else if (message instanceof EconomyMessage.RequestCosmeticPlayers) {
+                    out.writeByte(REQUEST_COSMETIC_PLAYERS);
+                } else if (message instanceof EconomyMessage.CosmeticPlayersResponse response) {
+                    out.writeByte(COSMETIC_PLAYERS_RESPONSE);
+                    out.writeShort(response.players().size());
+                    for (EconomyMessage.CosmeticPlayerEntry player : response.players()) {
+                        writeUuid(out, player.playerId()); writeString(out, player.cosmeticId(), 32);
+                    }
+                } else if (message instanceof EconomyMessage.RequestCosmetics) {
+                    out.writeByte(REQUEST_COSMETICS);
+                } else if (message instanceof EconomyMessage.CosmeticsResponse response) {
+                    out.writeByte(COSMETICS_RESPONSE);
+                    out.writeByte(response.items().size());
+                    for (EconomyMessage.CosmeticEntry item : response.items()) {
+                        writeString(out, item.id(), 32); writeString(out, item.name(), 48);
+                        writeString(out, item.description(), 120); writeString(out, item.rarity(), 16);
+                        writeString(out, item.type(), 16); writeString(out, item.model(), 32); out.writeInt(item.price());
+                    }
+                    out.writeByte(response.owned().size());
+                    for (String id : response.owned()) writeString(out, id, 32);
+                    out.writeBoolean(response.equipped() != null);
+                    if (response.equipped() != null) writeString(out, response.equipped(), 32);
+                } else if (message instanceof EconomyMessage.RequestCosmeticPurchase request) {
+                    out.writeByte(REQUEST_COSMETIC_PURCHASE); writeString(out, request.cosmeticId(), 32);
+                } else if (message instanceof EconomyMessage.RequestCosmeticEquip request) {
+                    out.writeByte(REQUEST_COSMETIC_EQUIP); writeString(out, request.cosmeticId(), 32);
+                } else if (message instanceof EconomyMessage.RequestCosmeticUnequip) {
+                    out.writeByte(REQUEST_COSMETIC_UNEQUIP);
+                } else if (message instanceof EconomyMessage.CosmeticActionResponse response) {
+                    out.writeByte(COSMETIC_ACTION_RESPONSE); writeString(out, response.status(), 32);
+                    out.writeBoolean(response.cosmeticId() != null);
+                    if (response.cosmeticId() != null) writeString(out, response.cosmeticId(), 32);
                 } else if (message instanceof EconomyMessage.RequestMetro) {
                     out.writeByte(REQUEST_METRO);
                 } else if (message instanceof EconomyMessage.MetroResponse response) {
@@ -170,6 +210,34 @@ public final class EconomyProtocol {
             int type = in.readUnsignedByte();
             EconomyMessage result = switch (type) {
                 case REQUEST_BALANCE -> new EconomyMessage.RequestBalance();
+                case REQUEST_COSMETIC_PLAYERS -> new EconomyMessage.RequestCosmeticPlayers();
+                case COSMETIC_PLAYERS_RESPONSE -> {
+                    int count = in.readUnsignedShort();
+                    if (count > 256) throw new IllegalArgumentException("Too many cosmetic players.");
+                    ArrayList<EconomyMessage.CosmeticPlayerEntry> players = new ArrayList<>(count);
+                    for (int i = 0; i < count; i++) players.add(new EconomyMessage.CosmeticPlayerEntry(readUuid(in), readString(in, 32)));
+                    yield new EconomyMessage.CosmeticPlayersResponse(players);
+                }
+                case REQUEST_COSMETICS -> new EconomyMessage.RequestCosmetics();
+                case COSMETICS_RESPONSE -> {
+                    int count = in.readUnsignedByte();
+                    if (count > 64) throw new IllegalArgumentException("Too many cosmetics.");
+                    ArrayList<EconomyMessage.CosmeticEntry> items = new ArrayList<>(count);
+                    for (int i = 0; i < count; i++) items.add(new EconomyMessage.CosmeticEntry(
+                            readString(in, 32), readString(in, 48), readString(in, 120),
+                            readString(in, 16), readString(in, 16), readString(in, 32), in.readInt()));
+                    int ownedCount = in.readUnsignedByte();
+                    if (ownedCount > 64) throw new IllegalArgumentException("Too many owned cosmetics.");
+                    ArrayList<String> owned = new ArrayList<>(ownedCount);
+                    for (int i = 0; i < ownedCount; i++) owned.add(readString(in, 32));
+                    String equipped = in.readBoolean() ? readString(in, 32) : null;
+                    yield new EconomyMessage.CosmeticsResponse(items, owned, equipped);
+                }
+                case REQUEST_COSMETIC_PURCHASE -> new EconomyMessage.RequestCosmeticPurchase(readString(in, 32));
+                case REQUEST_COSMETIC_EQUIP -> new EconomyMessage.RequestCosmeticEquip(readString(in, 32));
+                case REQUEST_COSMETIC_UNEQUIP -> new EconomyMessage.RequestCosmeticUnequip();
+                case COSMETIC_ACTION_RESPONSE -> new EconomyMessage.CosmeticActionResponse(
+                        readString(in, 32), in.readBoolean() ? readString(in, 32) : null);
                 case REQUEST_METRO -> new EconomyMessage.RequestMetro();
                 case METRO_RESPONSE -> {
                     int lineCount = in.readUnsignedByte();

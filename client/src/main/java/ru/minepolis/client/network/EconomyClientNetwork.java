@@ -10,6 +10,37 @@ import java.util.UUID;
 public final class EconomyClientNetwork {
     private EconomyClientNetwork() { }
 
+    public static void requestCosmeticPlayers() {
+        if (Minecraft.getInstance().getConnection() == null) return;
+        send(new EconomyMessage.RequestCosmeticPlayers(), 14);
+    }
+
+    public static void requestCosmetics() {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setCosmeticsError("not_connected"); return;
+        }
+        EconomyClientState.setCosmeticsLoading();
+        send(new EconomyMessage.RequestCosmetics(), 10);
+    }
+
+    public static void purchaseCosmetic(String id) {
+        if (Minecraft.getInstance().getConnection() == null) { EconomyClientState.setCosmeticsError("not_connected"); return; }
+        EconomyClientState.setCosmeticAction("PENDING", id);
+        send(new EconomyMessage.RequestCosmeticPurchase(id), 11);
+    }
+
+    public static void equipCosmetic(String id) {
+        if (Minecraft.getInstance().getConnection() == null) { EconomyClientState.setCosmeticsError("not_connected"); return; }
+        EconomyClientState.setCosmeticAction("PENDING", id);
+        send(new EconomyMessage.RequestCosmeticEquip(id), 12);
+    }
+
+    public static void unequipCosmetic() {
+        if (Minecraft.getInstance().getConnection() == null) { EconomyClientState.setCosmeticsError("not_connected"); return; }
+        EconomyClientState.setCosmeticAction("PENDING", null);
+        send(new EconomyMessage.RequestCosmeticUnequip(), 13);
+    }
+
     public static void requestMetro() {
         if (Minecraft.getInstance().getConnection() == null) {
             EconomyClientState.setMetroError("not_connected"); return;
@@ -122,6 +153,7 @@ public final class EconomyClientNetwork {
                 case 6 -> EconomyClientState.setContractsError("server_channel_unavailable");
                 case 7, 8 -> EconomyClientState.setContractOperation("server_channel_unavailable");
                 case 9 -> EconomyClientState.setMetroError("server_channel_unavailable");
+                case 10, 11, 12, 13 -> EconomyClientState.setCosmeticsError("server_channel_unavailable");
                 default -> EconomyClientState.setError("server_channel_unavailable");
             }
         }
@@ -137,9 +169,17 @@ public final class EconomyClientNetwork {
             EconomyClientState.setTransferError("invalid_server_response");
             EconomyClientState.setContractsError("invalid_server_response");
             EconomyClientState.setMetroError("invalid_server_response");
+            EconomyClientState.setCosmeticsError("invalid_server_response");
             return;
         }
-        if (message instanceof EconomyMessage.MetroResponse response) {
+        if (message instanceof EconomyMessage.CosmeticPlayersResponse response) {
+            EconomyClientState.setEquippedPlayers(response);
+        } else if (message instanceof EconomyMessage.CosmeticsResponse response) {
+            EconomyClientState.setCosmetics(response);
+        } else if (message instanceof EconomyMessage.CosmeticActionResponse response) {
+            EconomyClientState.setCosmeticAction(response.status(), response.cosmeticId());
+            if (!"PENDING".equals(response.status())) requestCosmetics();
+        } else if (message instanceof EconomyMessage.MetroResponse response) {
             EconomyClientState.setMetro(response);
         } else if (message instanceof EconomyMessage.BalanceResponse response) {
             EconomyClientState.setBalance(response.balance(), response.currencyName(),
@@ -170,12 +210,16 @@ public final class EconomyClientNetwork {
                 EconomyClientState.setBankOperationError(response.code());
             else if (EconomyClientState.transferStatus() == EconomyClientState.TransferStatus.PENDING)
                 EconomyClientState.setTransferError(response.code());
+            else if (EconomyClientState.cosmeticsStatus() == EconomyClientState.CosmeticsStatus.LOADING)
+                EconomyClientState.setCosmeticsError(response.code());
             else if (EconomyClientState.contractsStatus() == EconomyClientState.ContractsStatus.LOADING)
                 EconomyClientState.setContractsError(response.code());
             else if (EconomyClientState.contractOperationCode() != null && "PENDING".equals(EconomyClientState.contractOperationCode()))
                 EconomyClientState.setContractOperation(response.code());
             else if (EconomyClientState.bankStatus() == EconomyClientState.BankStatus.LOADING)
                 EconomyClientState.setBankError(response.code());
+            else if ("PENDING".equals(EconomyClientState.cosmeticActionCode()))
+                EconomyClientState.setCosmeticAction(response.code(), EconomyClientState.cosmeticActionItem());
             else EconomyClientState.setError(response.code());
         }
     }

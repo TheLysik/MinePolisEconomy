@@ -3,6 +3,9 @@ package ru.minepolis.client.gui;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
@@ -31,6 +34,7 @@ public final class EconomyScreen extends Screen {
 
     private static final ResourceLocation UI_FONT = ResourceLocation.fromNamespaceAndPath("minepolis_client", "inter");
     private static final int PANEL_COLOR = 0xFF050505;
+    private static final float COMPACT_LAYOUT_SCALE = 0.82F;
     private static final int HEADER_COLOR = 0xFF000000;
     private static final int SIDEBAR_COLOR = 0xFF080808;
     private static final int ACCENT_COLOR = 0xFF9BCBFF;
@@ -39,7 +43,7 @@ public final class EconomyScreen extends Screen {
         private static final int BORDER_COLOR = 0xFFFFFFFF;
     private static final int[] SECTION_COLORS = {
             0xFF65D6A0, 0xFF73B7FF, 0xFFFFC96B, 0xFFB99AFF, 0xFF65D6A0,
-            0xFFFFC96B, 0xFFB99AFF
+            0xFFFFC96B, 0xFFB99AFF, 0xFFFFB45C, 0xFF73B7FF
     };
     private static final int SIDEBAR_WIDTH = 164;
     private static final int NAV_ROW_HEIGHT = 27;
@@ -55,9 +59,11 @@ public final class EconomyScreen extends Screen {
             new Section("Переводы", "Перевод Арконов другим игрокам.", "ФИНАНСЫ"),
             new Section("Банк", "Перемещайте Арконы между кошельком и банковским счётом.", "ФИНАНСЫ"),
             new Section("Контракты", "Задания игроков и получение наград.", "ГОРОД"),
-            new Section("Недвижимость", "Ваша недвижимость и доход от неё.", "ГОРОД"),
+            new Section("Недвижимость (Скоро)", "Раздел недвижимости готовится к запуску.", "ГОРОД"),
             new Section("Схема метро", "Линии, станции и маршруты MinePolis.", "ГОРОД"),
-            new Section("История операций", "Все поступления и расходы по счёту.", "ФИНАНСЫ")
+            new Section("История операций", "Все поступления и расходы по счёту.", "ФИНАНСЫ"),
+            new Section("Магазин аксессуаров", "Косметические эффекты для персонажа.", "КОЛЛЕКЦИЯ"),
+            new Section("Моя коллекция", "Ваши приобретённые аксессуары.", "КОЛЛЕКЦИЯ")
     );
 
     private int panelWidth;
@@ -87,6 +93,12 @@ public final class EconomyScreen extends Screen {
     private int metroPanY;
     private float metroZoom = 1.0F;
     private boolean metroDragging;
+    private int cosmeticRarityFilter;
+    private int cosmeticScroll;
+    private String selectedCosmeticId;
+    private float previewYaw;
+    private boolean previewDragging;
+    private double lastPreviewMouseX;
 
     public EconomyScreen() {
         super(Component.literal("MinePolis"));
@@ -98,8 +110,8 @@ public final class EconomyScreen extends Screen {
         openedAt = Util.getMillis();
 
         // Keep one stable design coordinate system; the complete window scales to the available GUI space.
-        panelWidth = 660;
-        panelHeight = 360;
+        panelWidth = 720;
+        panelHeight = 400;
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
 
@@ -144,6 +156,16 @@ public final class EconomyScreen extends Screen {
                 left + 16, top + 8, TEXT_COLOR);
         graphics.drawString(font, "ГОРОДСКАЯ СИСТЕМА", left + 16, top + 26, ACCENT_COLOR);
 
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null) {
+            String playerName = font.plainSubstrByWidth(minecraft.player.getName().getString(), 104);
+            int identityX = right - 178;
+            graphics.drawString(font, playerName, identityX, top + 8, TEXT_COLOR);
+            graphics.fill(identityX, top + 27, identityX + 5, top + 32, 0xFF65D6A0);
+            graphics.drawString(font, "В сети", identityX + 9, top + 26, 0xFF65D6A0);
+        }
+        graphics.drawString(font, "© MP · MinePolis · 2026/1.0", left + 13, bottom - 16, 0xFF777777);
+
         renderNavigation(graphics, uiMouseX, uiMouseY);
 
         Section section = SECTIONS.get(activeSection);
@@ -156,6 +178,8 @@ public final class EconomyScreen extends Screen {
             renderBalanceOverview(graphics, contentX, contentY + 46, contentRight, uiMouseX, uiMouseY);
         } else if (activeSection == 5) {
             renderMetro(graphics, contentX, contentY + 46, contentRight, bottom);
+        } else if (activeSection == 7 || activeSection == 8) {
+            renderCosmetics(graphics, contentX, contentY + 46, contentRight, bottom, uiMouseX, uiMouseY);
         } else if (activeSection == 6) {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 1) {
@@ -244,21 +268,35 @@ public final class EconomyScreen extends Screen {
         int gap = 9;
         int cardWidth = (right - x - gap * 2) / 3;
         String[] titles = {"ПЕРЕВОДЫ", "БАНК", "ИСТОРИЯ"};
-        String[] descriptions = {"Отправить Арконы", "Ваш банковский счёт", "Все операции"};
+        String[] descriptions = {"Игрокам онлайн", "Счёт и накопления", "Все операции"};
         int[] colors = {SECTION_COLORS[1], SECTION_COLORS[2], SECTION_COLORS[6]};
         for (int i = 0; i < 3; i++) {
             int cardX = x + i * (cardWidth + gap);
             boolean hovered = mouseX >= cardX && mouseX < cardX + cardWidth
                     && mouseY >= shortcutY && mouseY < shortcutBottom;
-            drawBorder(graphics, cardX, shortcutY, cardX + cardWidth, shortcutBottom,
-                    hovered ? colors[i] : 0xFFFFFFFF);
-            graphics.drawString(font, titles[i], cardX + 10, shortcutY + 17,
-                    hovered ? colors[i] : TEXT_COLOR);
-            graphics.drawString(font, descriptions[i], cardX + 10, shortcutY + 42,
-                    MUTED_COLOR);
-            graphics.drawString(font, "ОТКРЫТЬ  →", cardX + 10, shortcutY + 57,
-                    hovered ? colors[i] : 0xFF777E88);
+            drawCityBanner(graphics, cardX, shortcutY, cardX + cardWidth, shortcutBottom,
+                    titles[i], descriptions[i],
+                    ResourceLocation.fromNamespaceAndPath("minepolis_client",
+                            "textures/gui/banner_" + i + ".png"), colors[i], hovered);
         }
+    }
+
+    private void drawCityBanner(GuiGraphics graphics, int x, int y, int right, int bottom,
+                                String title, String subtitle, ResourceLocation texture,
+                                int accent, boolean hovered) {
+        graphics.blit(texture, x, y, 0, 0, right - x, bottom - y, 256, 96);
+        graphics.fill(x, y, right, bottom, 0x55000000);
+        graphics.fill(x, y + 1, right, y + 2, accent);
+        if (hovered) graphics.fill(x, y, right, bottom, 0x22FFFFFF);
+        int outline = hovered ? accent : 0xFFFFFFFF;
+        graphics.fill(x, y, right, y + 1, outline);
+        graphics.fill(x, bottom - 1, right, bottom, outline);
+        graphics.fill(x, y, x + 1, bottom, outline);
+        graphics.fill(right - 1, y, right, bottom, outline);
+        graphics.drawString(font, title, x + 8, y + 9, TEXT_COLOR);
+        graphics.drawString(font, subtitle, x + 8, y + 22, 0xFFD4DCE5);
+        graphics.drawString(font, "ОТКРЫТЬ  →", x + 8, bottom - 17,
+                hovered ? accent : 0xFFE0E5EA);
     }
 
     private void renderHistory(GuiGraphics graphics, int x, int y, int right, int bottom) {
@@ -561,43 +599,313 @@ public final class EconomyScreen extends Screen {
             return;
         }
 
-        int legendX = x + 12;
-        int legendY = y + 9;
-        int visibleLegend = Math.min(3, lines.size());
-        for (int i = 0; i < visibleLegend; i++) {
-            EconomyMessage.MetroLineEntry line = lines.get(i);
-            graphics.fill(legendX, legendY + 5, legendX + 18, legendY + 8, 0xFF000000 | line.color());
-            String label = font.plainSubstrByWidth(line.name(), 92)
-                    + ("VERTICAL".equals(line.orientation()) ? " ↕" : " ↔");
-            graphics.drawString(font, label, legendX + 24, legendY + 1, TEXT_COLOR);
-            legendX += 34 + font.width(label) + 12;
-        }
-        if (lines.size() > visibleLegend)
-            graphics.drawString(font, "+" + (lines.size() - visibleLegend) + " веток",
-                    Math.min(legendX, right - 58), legendY + 1, MUTED_COLOR);
-        graphics.drawString(font, "ПЕРЕТАСКИВАЙТЕ КАРТУ МЫШЬЮ  •  КОЛЕСО — МАСШТАБ",
-                x + 12, y + 25, MUTED_COLOR);
+        graphics.drawString(font, "Перетаскивайте карту мышью, колесо — масштаб.",
+                x + 12, y + 9, MUTED_COLOR);
         MetroMapRenderer.render(graphics, font, lines, stations,
                 metroMapLeft(), metroMapTop(), metroMapRight(), metroMapBottom(),
                 metroPanX, metroPanY, metroZoom);
     }
 
     private int metroMapLeft() { return left + SIDEBAR_WIDTH + 18 + 10; }
-    private int metroMapTop() { return top + 65 + 46 + 44; }
+    private int metroMapTop() { return top + 65 + 46 + 28; }
     private int metroMapRight() { return left + panelWidth - 18 - 10; }
     private int metroMapBottom() { return top + panelHeight - 16 - 12; }
 
-    private void renderSectionPlaceholder(
-            GuiGraphics graphics, int x, int y, int right, int bottom) {
-        int cardBottom = Math.min(y + 104, bottom - 38);
+
+    private void renderCosmetics(GuiGraphics graphics, int x, int y, int right, int bottom,
+                                 int mouseX, int mouseY) {
+        boolean collectionOnly = activeSection == 8;
+        int cardBottom = bottom - 16;
         graphics.fill(x, y, right, cardBottom, 0xFF050505);
         drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
-        graphics.drawString(font, "СКОРО",
+
+        if (EconomyClientState.cosmeticsStatus() == EconomyClientState.CosmeticsStatus.LOADING
+                || EconomyClientState.cosmeticsStatus() == EconomyClientState.CosmeticsStatus.IDLE) {
+            drawCenteredText(graphics, collectionOnly ? "ЗАГРУЖАЕМ КОЛЛЕКЦИЮ..." : "ЗАГРУЖАЕМ МАГАЗИН...",
+                    (x + right) / 2, y + 100, ACCENT_COLOR);
+            return;
+        }
+        if (EconomyClientState.cosmeticsStatus() == EconomyClientState.CosmeticsStatus.ERROR) {
+            drawCenteredText(graphics, collectionOnly ? "КОЛЛЕКЦИЯ НЕДОСТУПНА" : "МАГАЗИН НЕДОСТУПЕН",
+                    (x + right) / 2, y + 94, 0xFFFF8585);
+            drawCenteredText(graphics, "Код: " + EconomyClientState.cosmeticActionCode(),
+                    (x + right) / 2, y + 113, MUTED_COLOR);
+            return;
+        }
+
+        String[] filters = {"ВСЕ", "ОБЫЧНЫЕ", "РЕДКИЕ", "ЭПИЧЕСКИЕ", "ЛЕГЕНДАРНЫЕ"};
+        int tabY = y + 5;
+        int tabGap = 3;
+        int tabWidth = (right - x - 16 - tabGap * 4) / 5;
+        for (int i = 0; i < filters.length; i++) {
+            int tabX = x + 8 + i * (tabWidth + tabGap);
+            int color = i == cosmeticRarityFilter ? rarityColorForFilter(i) : 0xFF555B65;
+            drawBorder(graphics, tabX, tabY, tabX + tabWidth, tabY + 19, color);
+            graphics.drawCenteredString(font, filters[i], tabX + tabWidth / 2, tabY + 6,
+                    i == cosmeticRarityFilter ? color : MUTED_COLOR);
+        }
+
+        List<EconomyMessage.CosmeticEntry> filtered = EconomyClientState.cosmetics().stream()
+                .filter(item -> !collectionOnly || EconomyClientState.ownedCosmetics().contains(item.id()))
+                .filter(item -> cosmeticRarityFilter == 0
+                        || item.rarity().equals(rarityName(cosmeticRarityFilter)))
+                .toList();
+
+        int gridX = x + 8;
+        int gridY = y + 30;
+        int previewLeft = x + (int) ((right - x) * 0.63F);
+        int gridRight = previewLeft - 7;
+        int gapX = 7;
+        int gapY = 6;
+        int cardWidth = (gridRight - gridX - 8 - gapX) / 2;
+        int cardHeight = 100;
+        int visibleRows = 2;
+        int totalRows = (filtered.size() + 1) / 2;
+        cosmeticScroll = Math.max(0, Math.min(cosmeticScroll, Math.max(0, totalRows - visibleRows)));
+
+        for (int row = 0; row < visibleRows; row++) {
+            for (int column = 0; column < 2; column++) {
+                int index = (cosmeticScroll + row) * 2 + column;
+                if (index >= filtered.size()) continue;
+                EconomyMessage.CosmeticEntry item = filtered.get(index);
+                int cardX = gridX + column * (cardWidth + gapX);
+                int cardY = gridY + row * (cardHeight + gapY);
+                boolean selected = item.id().equals(selectedCosmeticId);
+                boolean owned = EconomyClientState.ownedCosmetics().contains(item.id());
+                boolean equipped = item.id().equals(EconomyClientState.equippedCosmetic());
+                boolean pending = "PENDING".equals(EconomyClientState.cosmeticActionCode());
+                int rarity = rarityColor(item.rarity());
+
+                drawBorder(graphics, cardX, cardY, cardX + cardWidth, cardY + cardHeight,
+                        selected ? rarity : 0xFFFFFFFF);
+                graphics.fill(cardX + 2, cardY + 5, cardX + 4, cardY + cardHeight - 5, rarity);
+                graphics.fill(cardX + 5, cardY + 5, cardX + cardWidth - 5, cardY + 6, 0xFF383838);
+
+                graphics.renderItem(cosmeticIcon(item.id()), cardX + 7, cardY + 10);
+                int textX = cardX + 29;
+                int textWidth = Math.max(52, cardWidth - 36);
+                graphics.drawString(font, font.plainSubstrByWidth(item.name(), textWidth),
+                        textX, cardY + 7, selected ? TEXT_COLOR : 0xFFE0E0E0);
+                String meta = rarityLabel(item.rarity()) + " · " + typeLabel(item.type());
+                graphics.drawString(font, font.plainSubstrByWidth(meta, textWidth),
+                        textX, cardY + 21, rarity);
+                drawWrappedText(graphics, item.description(), cardX + 8, cardY + 39,
+                        cardWidth - 16, 10, 3, MUTED_COLOR);
+
+                String price = owned ? (equipped ? "НАДЕТО" : "КУПЛЕНО")
+                        : item.price() + " " + EconomyClientState.currencySymbol();
+                graphics.drawString(font, font.plainSubstrByWidth(price, Math.max(40, cardWidth - 82)),
+                        cardX + 8, cardY + 83, owned ? 0xFF65D6A0 : 0xFFFFD166);
+
+                int actionLeft = cardX + cardWidth - 70;
+                int actionTop = cardY + 77;
+                int actionColor = pending ? 0xFF555555 : equipped ? 0xFF65D6A0
+                        : owned ? 0xFF73B7FF : 0xFFFFD166;
+                drawBorder(graphics, actionLeft, actionTop, cardX + cardWidth - 7,
+                        actionTop + 19, actionColor);
+                String actionLabel = pending ? "..." : equipped ? "СНЯТЬ" : owned ? "НАДЕТЬ" : "КУПИТЬ";
+                Component pixelLabel = Component.literal(actionLabel)
+                        .withStyle(Style.EMPTY.withFont(ResourceLocation.withDefaultNamespace("default")));
+                graphics.drawCenteredString(font, pixelLabel,
+                        (actionLeft + cardX + cardWidth - 7) / 2,
+                        actionTop + 6, pending ? MUTED_COLOR : TEXT_COLOR);
+            }
+        }
+
+        int previewTop = gridY;
+        int previewBottom = cardBottom - 8;
+        int previewRight = right - 8;
+        graphics.fill(previewLeft, previewTop, previewRight, previewBottom, 0xFF090B10);
+        drawBorder(graphics, previewLeft, previewTop, previewRight, previewBottom, 0xFF777E88);
+
+        if (filtered.isEmpty()) {
+            drawCenteredText(graphics, collectionOnly ? "КОЛЛЕКЦИЯ ПОКА ПУСТА"
+                    : "В ЭТОЙ КАТЕГОРИИ ПОКА НЕТ АКСЕССУАРОВ",
+                    (x + right) / 2, gridY + 86, MUTED_COLOR);
+            graphics.drawCenteredString(font, "Выберите аксессуар, чтобы увидеть примерку.",
+                    (previewLeft + previewRight) / 2, previewTop + 42, MUTED_COLOR);
+        } else {
+            EconomyMessage.CosmeticEntry previewItem = filtered.stream()
+                    .filter(item -> item.id().equals(selectedCosmeticId))
+                    .findFirst().orElse(filtered.get(0));
+            selectedCosmeticId = previewItem.id();
+            int centerX = (previewLeft + previewRight) / 2;
+            int centerY = previewTop + (previewBottom - previewTop) / 2 + 10;
+            graphics.drawCenteredString(font, font.plainSubstrByWidth(previewItem.name(),
+                    previewRight - previewLeft - 16), centerX, previewTop + 7, TEXT_COLOR);
+
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.player != null) {
+                graphics.enableScissor(previewLeft + 3, previewTop + 22,
+                        previewRight - 3, previewBottom - 18);
+                int rotationMouseX = centerX + Math.round(previewYaw * 2.0F);
+                InventoryScreen.renderEntityInInventoryFollowsMouse(
+                        graphics, centerX - 43, previewTop + 24,
+                        centerX + 43, previewBottom - 15, 46, 0.0F,
+                        rotationMouseX, centerY, minecraft.player);
+                graphics.disableScissor();
+            }
+
+            drawCosmeticPreview(graphics, previewItem, centerX, centerY,
+                    (Util.getMillis() % 60000L) / 1000.0F);
+            graphics.drawCenteredString(font, "Зажмите и ведите мышью, чтобы повернуть",
+                    centerX, previewBottom - 13, 0xFF999999);
+        }
+
+        String action = EconomyClientState.cosmeticActionCode();
+        if (action != null && !"PENDING".equals(action)) {
+            String message = switch (action) {
+                case "PURCHASED" -> "Покупка успешна!";
+                case "EQUIPPED" -> "Аксессуар надет.";
+                case "UNEQUIPPED" -> "Аксессуар снят.";
+                case "ALREADY_OWNED" -> "У вас уже есть этот аксессуар.";
+                case "INSUFFICIENT_FUNDS" -> "Недостаточно Арконов.";
+                case "NOT_OWNED" -> "Сначала приобретите аксессуар.";
+                case "REFUND_FAILED" -> "Ошибка возврата! Обратитесь к администрации.";
+                default -> "Операция не выполнена: " + action;
+            };
+            drawText(graphics, message, x + 10, cardBottom - 13,
+                    action.equals("PURCHASED") || action.equals("EQUIPPED")
+                            || action.equals("UNEQUIPPED") ? 0xFF65D6A0 : 0xFFFF8585);
+        }
+    }
+
+    private ItemStack cosmeticIcon(String id) {
+        if (id.contains("cherry")) return new ItemStack(Items.CHERRY_SAPLING);
+        if (id.contains("moon") || id.contains("halo")) return new ItemStack(Items.AMETHYST_SHARD);
+        if (id.contains("mint")) return new ItemStack(Items.GLOW_INK_SAC);
+        if (id.contains("electric")) return new ItemStack(Items.LIGHTNING_ROD);
+        if (id.contains("golden")) return new ItemStack(Items.GOLD_NUGGET);
+        if (id.contains("rune")) return new ItemStack(Items.ENCHANTED_BOOK);
+        if (id.contains("ice")) return new ItemStack(Items.PACKED_ICE);
+        if (id.contains("ember")) return new ItemStack(Items.COAL);
+        if (id.contains("star")) return new ItemStack(Items.NETHER_STAR);
+        if (id.contains("phoenix")) return new ItemStack(Items.FIRE_CHARGE);
+        return new ItemStack(Items.PRISMARINE_CRYSTALS);
+    }
+
+    private void drawCosmeticPreview(GuiGraphics graphics, EconomyMessage.CosmeticEntry item,
+                                     int centerX, int centerY, float time) {
+        String id = item.id();
+        int color = id.contains("electric") || id.contains("ice") ? 0xFF8FD8FF
+                : id.contains("cherry") ? 0xFFFFB8D5
+                : id.contains("fire") || id.contains("phoenix") || id.contains("ember") ? 0xFFFFB45C
+                : id.contains("rune") || id.contains("star") ? 0xFFE9D68E : 0xFF9EDBC7;
+        if (id.contains("halo") || id.contains("phoenix")) {
+            drawPreviewEllipse(graphics, centerX, centerY - 61, 25, 5, color, 40, time * 0.2F);
+        } else if (id.contains("aura") || id.contains("orbit") || id.contains("rune")
+                || id.contains("starfall")) {
+            drawPreviewEllipse(graphics, centerX, centerY + 20, 47, 17, color, 42, time * 0.6F);
+            drawPreviewEllipse(graphics, centerX, centerY + 20, 37, 13, 0x8895CFFF, 36, -time * 0.4F);
+        } else {
+            int count = id.contains("cherry") ? 10 : 8;
+            for (int i = 0; i < count; i++) {
+                float angle = time * (id.contains("spiral") ? 0.9F : 0.35F)
+                        + (float) (Math.PI * 2.0D * i / count);
+                float radius = 39.0F + (float) Math.sin(time + i) * 5.0F;
+                int px = centerX + (int) (Math.cos(angle) * radius);
+                int py = centerY + (int) (Math.sin(angle) * radius * 1.35F);
+                graphics.fill(px - 2, py - 2, px + 2, py + 2, color);
+            }
+        }
+    }
+
+    private void drawPreviewEllipse(GuiGraphics graphics, int centerX, int centerY,
+                                    int radiusX, int radiusY, int color, int points, float phase) {
+        for (int i = 0; i < points; i++) {
+            double angle = Math.PI * 2.0D * i / points + phase;
+            int px = centerX + (int) (Math.cos(angle) * radiusX);
+            int py = centerY + (int) (Math.sin(angle) * radiusY);
+            graphics.fill(px, py, px + 2, py + 2, color);
+        }
+    }
+
+    private void drawWrappedText(GuiGraphics graphics, String value, int x, int y,
+                                 int maxWidth, int lineHeight, int maxLines, int color) {
+        if (value == null || value.isBlank()) return;
+        StringBuilder line = new StringBuilder();
+        int renderedLines = 0;
+        for (String word : value.trim().split("\\s+")) {
+            String candidate = line.isEmpty() ? word : line + " " + word;
+            if (font.width(candidate) <= maxWidth) {
+                line.setLength(0);
+                line.append(candidate);
+            } else {
+                if (!line.isEmpty()) {
+                    graphics.drawString(font, line.toString(), x, y + renderedLines * lineHeight, color);
+                    renderedLines++;
+                    if (renderedLines >= maxLines) return;
+                }
+                line.setLength(0);
+                line.append(word);
+            }
+        }
+        if (!line.isEmpty() && renderedLines < maxLines)
+            graphics.drawString(font, line.toString(), x, y + renderedLines * lineHeight, color);
+    }
+
+    private EconomyMessage.CosmeticEntry selectedCosmetic() {
+        return EconomyClientState.cosmetics().stream()
+                .filter(item -> item.id().equals(selectedCosmeticId)).findFirst().orElse(null);
+    }
+
+    private int rarityColorForFilter(int filter) {
+        return switch (filter) {
+            case 1 -> 0xFF9A9FA8;
+            case 2 -> 0xFF4F9DFF;
+            case 3 -> 0xFFB879FF;
+            case 4 -> 0xFFFFB23E;
+            default -> ACCENT_COLOR;
+        };
+    }
+
+    private int rarityColor(String rarity) {
+        return switch (rarity) {
+            case "RARE" -> 0xFF4F9DFF;
+            case "EPIC" -> 0xFFB879FF;
+            case "LEGENDARY" -> 0xFFFFB23E;
+            default -> 0xFF9A9FA8;
+        };
+    }
+
+    private String rarityName(int filter) {
+        return switch (filter) {
+            case 1 -> "COMMON";
+            case 2 -> "RARE";
+            case 3 -> "EPIC";
+            case 4 -> "LEGENDARY";
+            default -> "";
+        };
+    }
+
+    private String rarityLabel(String rarity) {
+        return switch (rarity) {
+            case "RARE" -> "РЕДКИЙ";
+            case "EPIC" -> "ЭПИЧЕСКИЙ";
+            case "LEGENDARY" -> "ЛЕГЕНДАРНЫЙ";
+            default -> "ОБЫЧНЫЙ";
+        };
+    }
+
+    private String typeLabel(String type) {
+        return switch (type) {
+            case "SPIRAL" -> "СПИРАЛЬ";
+            case "AURA" -> "АУРА";
+            default -> "ЧАСТИЦЫ";
+        };
+    }
+
+    private void renderSectionPlaceholder(
+            GuiGraphics graphics, int x, int y, int right, int bottom) {
+        int cardBottom = Math.min(y + 112, bottom - 38);
+        graphics.fill(x, y, right, cardBottom, 0xFF050505);
+        drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
+        graphics.drawString(font, "НЕДВИЖИМОСТЬ",
                 x + 14, y + 18, ACCENT_COLOR);
-        graphics.drawString(font, "Этот раздел готовится к запуску.",
+        graphics.drawString(font, "РАЗДЕЛ СКОРО ОТКРОЕТСЯ",
                 x + 14, y + 42, TEXT_COLOR);
-
-
+        graphics.drawString(font, "Покупка, владение и доход от объектов города.",
+                x + 14, y + 67, MUTED_COLOR);
     }
 
 
@@ -748,8 +1056,8 @@ public final class EconomyScreen extends Screen {
     private float getLayoutScale() {
         float availableWidth = Math.max(1.0F, width - 32.0F);
         float availableHeight = Math.max(1.0F, height - 32.0F);
-        return Math.max(0.1F, Math.min(1.0F,
-                Math.min(availableWidth / 660.0F, availableHeight / 360.0F)));
+        float fitScale = Math.min(availableWidth / panelWidth, availableHeight / panelHeight);
+        return Math.max(0.1F, Math.min(COMPACT_LAYOUT_SCALE, fitScale));
     }
 
     private void drawHeaderControl(GuiGraphics graphics, int mouseX, int mouseY,
@@ -881,6 +1189,7 @@ public final class EconomyScreen extends Screen {
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
+                    else if (activeSection == 7 || activeSection == 8) EconomyClientNetwork.requestCosmetics();
                     else EconomyClientNetwork.requestBalance();
                     return true;
                 }
@@ -909,6 +1218,7 @@ public final class EconomyScreen extends Screen {
                     activeSection = index;
                     if (activeSection == 5) EconomyClientNetwork.requestMetro();
                     if (activeSection == 6) EconomyClientNetwork.requestHistory(0);
+                    if (activeSection == 7 || activeSection == 8) EconomyClientNetwork.requestCosmetics();
                     if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
                     if (activeSection == 2) {
                         bankAmount = "";
@@ -1123,6 +1433,76 @@ public final class EconomyScreen extends Screen {
                 return true;
             }
 
+            if (activeSection == 7 || activeSection == 8) {
+                int shopX = left + SIDEBAR_WIDTH + 18;
+                int shopY = top + 65 + 46;
+                int shopRight = right - 18;
+                int tabWidth = (shopRight - shopX - 16 - 12) / 5;
+                if (mouseY >= shopY + 5 && mouseY < shopY + 24
+                        && mouseX >= shopX + 8 && mouseX < shopRight - 8) {
+                    int relative = (int) ((mouseX - (shopX + 8)) / (tabWidth + 3));
+                    if (relative >= 0 && relative < 5) {
+                        cosmeticRarityFilter = relative;
+                        cosmeticScroll = 0;
+                        selectedCosmeticId = null;
+                        EconomyClientState.setCosmeticAction(null, null);
+                    }
+                    return true;
+                }
+                int previewLeft = shopX + (int) ((shopRight - shopX) * 0.63F);
+                int previewTop = shopY + 30;
+                int previewBottom = top + panelHeight - 16 - 8;
+                int previewRight = shopRight - 8;
+                if (mouseX >= previewLeft && mouseX < previewRight
+                        && mouseY >= previewTop && mouseY < previewBottom) {
+                    previewDragging = true;
+                    lastPreviewMouseX = mouseX;
+                    return true;
+                }
+                List<EconomyMessage.CosmeticEntry> filtered = EconomyClientState.cosmetics().stream()
+                        .filter(item -> activeSection != 8 || EconomyClientState.ownedCosmetics().contains(item.id()))
+                        .filter(item -> cosmeticRarityFilter == 0
+                                || item.rarity().equals(rarityName(cosmeticRarityFilter)))
+                        .toList();
+                int gridX = shopX + 8;
+                int gridY = shopY + 30;
+                int gridRight = previewLeft - 7;
+                int gapX = 7;
+                int gapY = 6;
+                int cardWidth = (gridRight - gridX - 8 - gapX) / 2;
+                int cardHeight = 100;
+                int row = (int) ((mouseY - gridY) / (cardHeight + gapY));
+                int column = (int) ((mouseX - gridX) / (cardWidth + gapX));
+                if (row >= 0 && row < 2 && column >= 0 && column < 2
+                        && mouseY < gridY + 2 * cardHeight + gapY
+                        && mouseX < gridX + 2 * cardWidth + gapX) {
+                    int index = (cosmeticScroll + row) * 2 + column;
+                    if (index >= 0 && index < filtered.size()) {
+                        EconomyMessage.CosmeticEntry item = filtered.get(index);
+                        selectedCosmeticId = item.id();
+                        int cardX = gridX + column * (cardWidth + gapX);
+                        int cardY = gridY + row * (cardHeight + gapY);
+                        boolean actionClick = mouseX >= cardX + cardWidth - 70
+                                && mouseY >= cardY + 77 && mouseY < cardY + 96;
+                        if (actionClick
+                                && !"PENDING".equals(EconomyClientState.cosmeticActionCode())) {
+                            if (EconomyClientState.ownedCosmetics().contains(item.id())) {
+                                if (item.id().equals(EconomyClientState.equippedCosmetic()))
+                                    EconomyClientNetwork.unequipCosmetic();
+                                else
+                                    EconomyClientNetwork.equipCosmetic(item.id());
+                            } else {
+                                EconomyClientNetwork.purchaseCosmetic(item.id());
+                            }
+                        } else {
+                            EconomyClientState.setCosmeticAction(null, null);
+                        }
+                    }
+                    return true;
+                }
+                return true;
+            }
+
             if (activeSection == 6) {
                 int historyX = left + SIDEBAR_WIDTH + 18;
                 int historyRight = right - 18;
@@ -1147,6 +1527,13 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if ((activeSection == 7 || activeSection == 8) && previewDragging && button == 0) {
+            float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
+            previewYaw = Math.max(-65.0F, Math.min(65.0F,
+                    previewYaw + (float) (dragX / scale * 0.85D)));
+            lastPreviewMouseX = mouseX;
+            return true;
+        }
         if (activeSection == 5 && metroDragging && button == 0) {
             float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
             metroPanX += (int) Math.round(dragX / scale);
@@ -1158,6 +1545,10 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && previewDragging) {
+            previewDragging = false;
+            return true;
+        }
         if (button == 0 && metroDragging) {
             metroDragging = false;
             return true;
@@ -1167,6 +1558,26 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (activeSection == 7 || activeSection == 8) {
+            float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
+            double uiX = width / 2.0 + (mouseX - width / 2.0) / scale;
+            double uiY = height / 2.0 + (mouseY - height / 2.0) / scale;
+            int shopX = left + SIDEBAR_WIDTH + 18;
+            int shopY = top + 65 + 46;
+            int shopRight = left + panelWidth - 18;
+            if (uiX >= shopX + 8 && uiX < shopRight - 8
+                    && uiY >= shopY + 30 && uiY < shopY + 30 + 2 * 100 + 6) {
+                List<EconomyMessage.CosmeticEntry> filtered = EconomyClientState.cosmetics().stream()
+                        .filter(item -> activeSection != 8 || EconomyClientState.ownedCosmetics().contains(item.id()))
+                        .filter(item -> cosmeticRarityFilter == 0
+                                || item.rarity().equals(rarityName(cosmeticRarityFilter)))
+                        .toList();
+                int totalRows = (filtered.size() + 1) / 2;
+                cosmeticScroll = Math.max(0, Math.min(Math.max(0, totalRows - 2),
+                        cosmeticScroll + (verticalAmount < 0 ? 1 : -1)));
+                return true;
+            }
+        }
         if (activeSection == 5) {
             float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
             double uiX = width / 2.0 + (mouseX - width / 2.0) / scale;
