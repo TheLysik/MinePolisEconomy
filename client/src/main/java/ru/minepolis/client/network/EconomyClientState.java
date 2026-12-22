@@ -44,7 +44,7 @@ public final class EconomyClientState {
 
 
     private EconomyClientState() { }
-    public static void setCosmeticsLoading() { cosmeticsStatus = CosmeticsStatus.LOADING; cosmeticActionCode = null; }
+    public static void setCosmeticsLoading() { cosmeticsStatus = CosmeticsStatus.LOADING; }
     public static void setCosmetics(EconomyMessage.CosmeticsResponse response) {
         cosmetics = List.copyOf(response.items()); ownedCosmetics = List.copyOf(response.owned());
         equippedCosmetic = response.equipped(); cosmeticsStatus = CosmeticsStatus.READY;
