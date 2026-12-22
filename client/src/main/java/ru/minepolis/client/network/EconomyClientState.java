@@ -31,6 +31,12 @@ public final class EconomyClientState {
     private static List<EconomyMessage.ContractEntry> contracts = List.of();
     private static int contractFilter;
     private static String contractOperationCode;
+    private static RestrictedOffersStatus restrictedOffersStatus = RestrictedOffersStatus.IDLE;
+    private static List<EconomyMessage.RestrictedOfferEntry> restrictedOffers = List.of();
+    private static String restrictedOfferPurchaseStatus;
+    private static java.util.UUID restrictedOfferPurchaseId;
+    private static Integer restrictedOfferSerial;
+    private static BigDecimal restrictedOfferPurchaseBalance;
 
 
     private EconomyClientState() { }
@@ -106,6 +112,9 @@ public final class EconomyClientState {
         bankStatus = BankStatus.IDLE; bankBalance = null;
         bankOperationStatus = BankOperationStatus.IDLE; bankOperationCode = null; bankOperationAmount = null;
         contracts = List.of(); contractsStatus = ContractsStatus.IDLE; contractFilter = 0; contractOperationCode = null;
+        restrictedOffers = List.of(); restrictedOffersStatus = RestrictedOffersStatus.IDLE;
+        restrictedOfferPurchaseStatus = null; restrictedOfferPurchaseId = null;
+        restrictedOfferSerial = null; restrictedOfferPurchaseBalance = null;
     }
 
     public static void setContractsLoading(int filter) {
@@ -122,6 +131,42 @@ public final class EconomyClientState {
     public static List<EconomyMessage.ContractEntry> contracts() { return contracts; }
     public static int contractFilter() { return contractFilter; }
     public static String contractOperationCode() { return contractOperationCode; }
+
+
+    public static void setRestrictedOffersLoading() {
+        restrictedOffersStatus = RestrictedOffersStatus.LOADING;
+    }
+    public static void setRestrictedOffers(List<EconomyMessage.RestrictedOfferEntry> value) {
+        restrictedOffers = List.copyOf(value);
+        restrictedOffersStatus = RestrictedOffersStatus.READY;
+    }
+    public static void setRestrictedOffersError() {
+        restrictedOffersStatus = RestrictedOffersStatus.ERROR;
+    }
+    public static void setRestrictedOfferPurchasePending(java.util.UUID offerId) {
+        restrictedOfferPurchaseId = offerId;
+        restrictedOfferPurchaseStatus = "PENDING";
+        restrictedOfferSerial = null;
+        restrictedOfferPurchaseBalance = null;
+    }
+    public static void setRestrictedOfferPurchaseResult(String status, java.util.UUID offerId,
+                                                         Integer serial, BigDecimal balance) {
+        restrictedOfferPurchaseStatus = status;
+        restrictedOfferPurchaseId = offerId;
+        restrictedOfferSerial = serial;
+        restrictedOfferPurchaseBalance = balance;
+        if (balance != null) {
+            EconomyClientState.balance = balance;
+            EconomyClientState.status = Status.READY;
+            EconomyClientState.errorCode = null;
+        }
+    }
+    public static RestrictedOffersStatus restrictedOffersStatus() { return restrictedOffersStatus; }
+    public static List<EconomyMessage.RestrictedOfferEntry> restrictedOffers() { return restrictedOffers; }
+    public static String restrictedOfferPurchaseStatus() { return restrictedOfferPurchaseStatus; }
+    public static java.util.UUID restrictedOfferPurchaseId() { return restrictedOfferPurchaseId; }
+    public static Integer restrictedOfferSerial() { return restrictedOfferSerial; }
+    public static BigDecimal restrictedOfferPurchaseBalance() { return restrictedOfferPurchaseBalance; }
 
     public static Status status() { return status; }
     public static BigDecimal balance() { return balance; }
@@ -144,6 +189,7 @@ public final class EconomyClientState {
     public static BankOperationStatus bankOperationStatus() { return bankOperationStatus; }
     public static String bankOperationCode() { return bankOperationCode; }
     public static String bankOperationAmount() { return bankOperationAmount; }
+    public enum RestrictedOffersStatus { IDLE, LOADING, READY, ERROR }
     public enum ContractsStatus { IDLE, LOADING, READY, ERROR }
     public enum BankStatus { IDLE, LOADING, READY, ERROR }
     public enum BankOperationStatus { IDLE, PENDING, SUCCESS, ERROR }
