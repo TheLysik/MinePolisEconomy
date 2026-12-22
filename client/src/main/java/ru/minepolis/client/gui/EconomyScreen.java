@@ -610,17 +610,20 @@ public final class EconomyScreen extends Screen {
 
     private void renderCosmetics(GuiGraphics graphics, int x, int y, int right, int bottom,
                                  int mouseX, int mouseY) {
+        boolean collectionOnly = activeSection == 8;
         int cardBottom = bottom - 16;
         graphics.fill(x, y, right, cardBottom, 0xFF050505);
         drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
 
         if (EconomyClientState.cosmeticsStatus() == EconomyClientState.CosmeticsStatus.LOADING
                 || EconomyClientState.cosmeticsStatus() == EconomyClientState.CosmeticsStatus.IDLE) {
-            drawCenteredText(graphics, "ЗАГРУЖАЕМ КОЛЛЕКЦИЮ...", (x + right) / 2, y + 100, ACCENT_COLOR);
+            drawCenteredText(graphics, collectionOnly ? "ЗАГРУЖАЕМ КОЛЛЕКЦИЮ..." : "ЗАГРУЖАЕМ МАГАЗИН...",
+                    (x + right) / 2, y + 100, ACCENT_COLOR);
             return;
         }
         if (EconomyClientState.cosmeticsStatus() == EconomyClientState.CosmeticsStatus.ERROR) {
-            drawCenteredText(graphics, "МАГАЗИН НЕДОСТУПЕН", (x + right) / 2, y + 94, 0xFFFF8585);
+            drawCenteredText(graphics, collectionOnly ? "КОЛЛЕКЦИЯ НЕДОСТУПНА" : "МАГАЗИН НЕДОСТУПЕН",
+                    (x + right) / 2, y + 94, 0xFFFF8585);
             drawCenteredText(graphics, "Код: " + EconomyClientState.cosmeticActionCode(),
                     (x + right) / 2, y + 113, MUTED_COLOR);
             return;
@@ -639,15 +642,18 @@ public final class EconomyScreen extends Screen {
         }
 
         List<EconomyMessage.CosmeticEntry> filtered = EconomyClientState.cosmetics().stream()
+                .filter(item -> !collectionOnly || EconomyClientState.ownedCosmetics().contains(item.id()))
                 .filter(item -> cosmeticRarityFilter == 0
                         || item.rarity().equals(rarityName(cosmeticRarityFilter)))
                 .toList();
 
         int gridX = x + 8;
         int gridY = y + 30;
-        int gapX = 8;
+        int previewLeft = x + (int) ((right - x) * 0.63F);
+        int gridRight = previewLeft - 7;
+        int gapX = 7;
         int gapY = 6;
-        int cardWidth = (right - x - 24 - gapX) / 2;
+        int cardWidth = (gridRight - gridX - 8 - gapX) / 2;
         int cardHeight = 100;
         int visibleRows = 2;
         int totalRows = (filtered.size() + 1) / 2;
@@ -668,46 +674,78 @@ public final class EconomyScreen extends Screen {
 
                 drawBorder(graphics, cardX, cardY, cardX + cardWidth, cardY + cardHeight,
                         selected ? rarity : 0xFFFFFFFF);
-                graphics.fill(cardX + 3, cardY + 7, cardX + 5, cardY + cardHeight - 7, rarity);
+                graphics.fill(cardX + 2, cardY + 5, cardX + 4, cardY + cardHeight - 5, rarity);
+                graphics.fill(cardX + 5, cardY + 5, cardX + cardWidth - 5, cardY + 6, 0xFF383838);
 
-                int textX = cardX + 11;
-                int textWidth = cardWidth - 22;
+                graphics.renderItem(cosmeticIcon(item.id()), cardX + 7, cardY + 10);
+                int textX = cardX + 29;
+                int textWidth = Math.max(52, cardWidth - 36);
                 graphics.drawString(font, font.plainSubstrByWidth(item.name(), textWidth),
-                        textX, cardY + 6, selected ? TEXT_COLOR : 0xFFE0E0E0);
-                String meta = rarityLabel(item.rarity()) + "  •  " + typeLabel(item.type());
+                        textX, cardY + 7, selected ? TEXT_COLOR : 0xFFE0E0E0);
+                String meta = rarityLabel(item.rarity()) + " · " + typeLabel(item.type());
                 graphics.drawString(font, font.plainSubstrByWidth(meta, textWidth),
-                        textX, cardY + 20, rarity);
+                        textX, cardY + 21, rarity);
+                drawWrappedText(graphics, item.description(), cardX + 8, cardY + 39,
+                        cardWidth - 16, 10, 3, MUTED_COLOR);
 
-                // Descriptions use the full card width and wrap instead of being clipped to one line.
-                drawWrappedText(graphics, item.description(), textX, cardY + 34,
-                        textWidth, 11, 4, MUTED_COLOR);
-
-                String price = owned ? "В КОЛЛЕКЦИИ"
+                String price = owned ? (equipped ? "НАДЕТО" : "КУПЛЕНО")
                         : item.price() + " " + EconomyClientState.currencySymbol();
-                graphics.drawString(font, price, textX, cardY + 83,
-                        owned ? 0xFF65D6A0 : 0xFFFFD166);
+                graphics.drawString(font, font.plainSubstrByWidth(price, Math.max(40, cardWidth - 82)),
+                        cardX + 8, cardY + 83, owned ? 0xFF65D6A0 : 0xFFFFD166);
 
-                int actionLeft = cardX + cardWidth - 78;
+                int actionLeft = cardX + cardWidth - 70;
                 int actionTop = cardY + 77;
                 int actionColor = pending ? 0xFF555555 : equipped ? 0xFF65D6A0
                         : owned ? 0xFF73B7FF : 0xFFFFD166;
-                drawBorder(graphics, actionLeft, actionTop, cardX + cardWidth - 8,
+                drawBorder(graphics, actionLeft, actionTop, cardX + cardWidth - 7,
                         actionTop + 19, actionColor);
-                String actionLabel = pending ? "ОЖИДАНИЕ"
-                        : equipped ? "СНЯТЬ" : owned ? "НАДЕТЬ" : "КУПИТЬ";
-                graphics.drawCenteredString(font, actionLabel,
-                        (actionLeft + cardX + cardWidth - 8) / 2,
+                String actionLabel = pending ? "..." : equipped ? "СНЯТЬ" : owned ? "НАДЕТЬ" : "КУПИТЬ";
+                Component pixelLabel = Component.literal(actionLabel)
+                        .withStyle(Style.EMPTY.withFont(ResourceLocation.withDefaultNamespace("default")));
+                graphics.drawCenteredString(font, pixelLabel,
+                        (actionLeft + cardX + cardWidth - 7) / 2,
                         actionTop + 6, pending ? MUTED_COLOR : TEXT_COLOR);
             }
         }
 
+        int previewTop = gridY;
+        int previewBottom = cardBottom - 8;
+        int previewRight = right - 8;
+        graphics.fill(previewLeft, previewTop, previewRight, previewBottom, 0xFF090B10);
+        drawBorder(graphics, previewLeft, previewTop, previewRight, previewBottom, 0xFF777E88);
+
         if (filtered.isEmpty()) {
-            drawCenteredText(graphics, "В ЭТОЙ КАТЕГОРИИ ПОКА НЕТ АКСЕССУАРОВ",
+            drawCenteredText(graphics, collectionOnly ? "КОЛЛЕКЦИЯ ПОКА ПУСТА"
+                    : "В ЭТОЙ КАТЕГОРИИ ПОКА НЕТ АКСЕССУАРОВ",
                     (x + right) / 2, gridY + 86, MUTED_COLOR);
-        } else if (totalRows > visibleRows) {
-            String page = "СТРОКА " + (cosmeticScroll + 1) + " / " + totalRows
-                    + "   •   ПРОКРУТИТЕ КОЛЁСИКОМ";
-            drawCenteredText(graphics, page, (x + right) / 2, cardBottom - 13, MUTED_COLOR);
+            graphics.drawCenteredString(font, "Выберите аксессуар, чтобы увидеть примерку.",
+                    (previewLeft + previewRight) / 2, previewTop + 42, MUTED_COLOR);
+        } else {
+            EconomyMessage.CosmeticEntry previewItem = filtered.stream()
+                    .filter(item -> item.id().equals(selectedCosmeticId))
+                    .findFirst().orElse(filtered.get(0));
+            selectedCosmeticId = previewItem.id();
+            int centerX = (previewLeft + previewRight) / 2;
+            int centerY = previewTop + (previewBottom - previewTop) / 2 + 10;
+            graphics.drawCenteredString(font, font.plainSubstrByWidth(previewItem.name(),
+                    previewRight - previewLeft - 16), centerX, previewTop + 7, TEXT_COLOR);
+
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.player != null) {
+                graphics.enableScissor(previewLeft + 3, previewTop + 22,
+                        previewRight - 3, previewBottom - 18);
+                int rotationMouseX = centerX + Math.round(previewYaw * 2.0F);
+                InventoryScreen.renderEntityInInventoryFollowsMouse(
+                        graphics, centerX - 43, previewTop + 24,
+                        centerX + 43, previewBottom - 15, 46, 0.0F,
+                        rotationMouseX, centerY, minecraft.player);
+                graphics.disableScissor();
+            }
+
+            drawCosmeticPreview(graphics, previewItem, centerX, centerY,
+                    (Util.getMillis() % 60000L) / 1000.0F);
+            graphics.drawCenteredString(font, "Зажмите и ведите мышью, чтобы повернуть",
+                    centerX, previewBottom - 13, 0xFF999999);
         }
 
         String action = EconomyClientState.cosmeticActionCode();
@@ -725,6 +763,56 @@ public final class EconomyScreen extends Screen {
             drawText(graphics, message, x + 10, cardBottom - 13,
                     action.equals("PURCHASED") || action.equals("EQUIPPED")
                             || action.equals("UNEQUIPPED") ? 0xFF65D6A0 : 0xFFFF8585);
+        }
+    }
+
+    private ItemStack cosmeticIcon(String id) {
+        if (id.contains("cherry")) return new ItemStack(Items.CHERRY_SAPLING);
+        if (id.contains("moon") || id.contains("halo")) return new ItemStack(Items.AMETHYST_SHARD);
+        if (id.contains("mint")) return new ItemStack(Items.GLOW_INK_SAC);
+        if (id.contains("electric")) return new ItemStack(Items.LIGHTNING_ROD);
+        if (id.contains("golden")) return new ItemStack(Items.GOLD_NUGGET);
+        if (id.contains("rune")) return new ItemStack(Items.ENCHANTED_BOOK);
+        if (id.contains("ice")) return new ItemStack(Items.PACKED_ICE);
+        if (id.contains("ember")) return new ItemStack(Items.COAL);
+        if (id.contains("star")) return new ItemStack(Items.NETHER_STAR);
+        if (id.contains("phoenix")) return new ItemStack(Items.FIRE_CHARGE);
+        return new ItemStack(Items.PRISMARINE_CRYSTALS);
+    }
+
+    private void drawCosmeticPreview(GuiGraphics graphics, EconomyMessage.CosmeticEntry item,
+                                     int centerX, int centerY, float time) {
+        String id = item.id();
+        int color = id.contains("electric") || id.contains("ice") ? 0xFF8FD8FF
+                : id.contains("cherry") ? 0xFFFFB8D5
+                : id.contains("fire") || id.contains("phoenix") || id.contains("ember") ? 0xFFFFB45C
+                : id.contains("rune") || id.contains("star") ? 0xFFE9D68E : 0xFF9EDBC7;
+        if (id.contains("halo") || id.contains("phoenix")) {
+            drawPreviewEllipse(graphics, centerX, centerY - 61, 25, 5, color, 40, time * 0.2F);
+        } else if (id.contains("aura") || id.contains("orbit") || id.contains("rune")
+                || id.contains("starfall")) {
+            drawPreviewEllipse(graphics, centerX, centerY + 20, 47, 17, color, 42, time * 0.6F);
+            drawPreviewEllipse(graphics, centerX, centerY + 20, 37, 13, 0x8895CFFF, 36, -time * 0.4F);
+        } else {
+            int count = id.contains("cherry") ? 10 : 8;
+            for (int i = 0; i < count; i++) {
+                float angle = time * (id.contains("spiral") ? 0.9F : 0.35F)
+                        + (float) (Math.PI * 2.0D * i / count);
+                float radius = 39.0F + (float) Math.sin(time + i) * 5.0F;
+                int px = centerX + (int) (Math.cos(angle) * radius);
+                int py = centerY + (int) (Math.sin(angle) * radius * 1.35F);
+                graphics.fill(px - 2, py - 2, px + 2, py + 2, color);
+            }
+        }
+    }
+
+    private void drawPreviewEllipse(GuiGraphics graphics, int centerX, int centerY,
+                                    int radiusX, int radiusY, int color, int points, float phase) {
+        for (int i = 0; i < points; i++) {
+            double angle = Math.PI * 2.0D * i / points + phase;
+            int px = centerX + (int) (Math.cos(angle) * radiusX);
+            int py = centerY + (int) (Math.sin(angle) * radiusY);
+            graphics.fill(px, py, px + 2, py + 2, color);
         }
     }
 
