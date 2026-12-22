@@ -133,6 +133,27 @@ public final class CosmeticRepository {
     }
 
 
+
+    public CompletionStage<Map<UUID, String>> findEquippedForPlayers(List<UUID> playerIds) {
+        if (playerIds == null || playerIds.size() > 256) throw new IllegalArgumentException("Invalid online player list.");
+        if (playerIds.isEmpty()) return CompletableFuture.completedFuture(Map.of());
+        return CompletableFuture.supplyAsync(() -> {
+            String placeholders = String.join(",", java.util.Collections.nCopies(playerIds.size(), "?"));
+            String sql = "SELECT player_uuid, cosmetic_id FROM minepolis_cosmetic_equipped WHERE player_uuid IN (" + placeholders + ")";
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(sql)) {
+                for (int i = 0; i < playerIds.size(); i++) statement.setString(i + 1, playerIds.get(i).toString());
+                try (ResultSet rs = statement.executeQuery()) {
+                    Map<UUID, String> equipped = new LinkedHashMap<>();
+                    while (rs.next()) equipped.put(UUID.fromString(rs.getString(1)), rs.getString(2));
+                    return Map.copyOf(equipped);
+                }
+            } catch (SQLException exception) {
+                throw new CosmeticPersistenceException("Could not load online equipped cosmetics.", exception);
+            }
+        }, databaseExecutor);
+    }
+
     public CompletionStage<Map<UUID, String>> findAllEquipped() {
         return CompletableFuture.supplyAsync(() -> {
             try (Connection connection = dataSource.getConnection();
