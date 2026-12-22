@@ -81,7 +81,7 @@ public final class RestrictedOfferService {
                     ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
                     """);
             } catch (SQLException exception) {
-                throw new AccountPersistenceException("Could not initialize restricted offers.", exception);
+                throw new RestrictedOfferPersistenceException("Could not initialize restricted offers.", exception);
             }
         }, executor);
     }
@@ -123,7 +123,7 @@ public final class RestrictedOfferService {
                     return List.copyOf(entries);
                 }
             } catch (SQLException exception) {
-                throw new AccountPersistenceException("Could not load restricted offers.", exception);
+                throw new RestrictedOfferPersistenceException("Could not load restricted offers.", exception);
             }
         }, executor);
     }
@@ -240,7 +240,7 @@ public final class RestrictedOfferService {
                 try { connection.setAutoCommit(true); } catch (SQLException ignored) { }
             }
         } catch (SQLException exception) {
-            throw new AccountPersistenceException("Could not purchase restricted offer.", exception);
+            throw new RestrictedOfferPersistenceException("Could not purchase restricted offer.", exception);
         }
     }
 
@@ -292,7 +292,7 @@ public final class RestrictedOfferService {
                 statement.setInt(7, supply);
                 statement.executeUpdate();
             } catch (SQLException exception) {
-                throw new AccountPersistenceException("Could not create restricted offer.", exception);
+                throw new RestrictedOfferPersistenceException("Could not create restricted offer.", exception);
             }
         }, executor).thenApply(ignored -> id);
     }
@@ -335,7 +335,7 @@ public final class RestrictedOfferService {
                     try { connection.setAutoCommit(true); } catch (SQLException ignored) { }
                 }
             } catch (SQLException exception) {
-                throw new AccountPersistenceException("Could not change restricted offer status.", exception);
+                throw new RestrictedOfferPersistenceException("Could not change restricted offer status.", exception);
             }
         }, executor);
     }
