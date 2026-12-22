@@ -64,7 +64,7 @@ public final class CosmeticClientEffects {
     }
 
     private static void renderParticles(ClientLevel level, Player player, String id) {
-        double angle = (player.tickCount * 0.18D) % (Math.PI * 2.0D);
+        double angle = (player.tickCount * 0.075D) % (Math.PI * 2.0D);
         double radius = 0.48D;
         double x = player.getX() + Math.cos(angle) * radius;
         double z = player.getZ() + Math.sin(angle) * radius;
@@ -96,7 +96,7 @@ public final class CosmeticClientEffects {
                 double auraAngle = angle * 1.4D;
                 for (int i = 0; i < 2; i++) {
                     double orbit = auraAngle + i * Math.PI;
-                    level.addParticle(id.equals("moon_orbit") ? ParticleTypes.END_ROD : ParticleTypes.ENCHANT,
+                    level.addParticle(id.equals("moon_orbit") ? ParticleTypes.END_ROD : ParticleTypes.HAPPY_VILLAGER,
                             player.getX() + Math.cos(orbit) * 0.72D,
                             player.getY() + 0.75D + Math.sin(orbit * 1.7D) * 0.35D,
                             player.getZ() + Math.sin(orbit) * 0.72D, 0.0D, 0.01D, 0.0D);
