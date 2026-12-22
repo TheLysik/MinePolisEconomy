@@ -218,6 +218,8 @@ public final class EconomyClientNetwork {
                 EconomyClientState.setContractOperation(response.code());
             else if (EconomyClientState.bankStatus() == EconomyClientState.BankStatus.LOADING)
                 EconomyClientState.setBankError(response.code());
+            else if ("PENDING".equals(EconomyClientState.cosmeticActionCode()))
+                EconomyClientState.setCosmeticAction(response.code(), EconomyClientState.cosmeticActionItem());
             else EconomyClientState.setError(response.code());
         }
     }
