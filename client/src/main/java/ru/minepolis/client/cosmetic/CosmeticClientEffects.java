@@ -141,13 +141,17 @@ public final class CosmeticClientEffects {
         }
         pet.tickCount = player.tickCount;
         pet.setYRot(player.getYRot());
-        pet.setYHeadRot(player.getYRot());
+        float petHeadYaw = player.getYRot()
+                + (float) Math.sin((player.tickCount + event.getPartialTick()) * 0.07F) * 18.0F;
+        pet.setYHeadRot(petHeadYaw);
         pet.setYBodyRot(player.getYRot());
 
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
-        // Render beside and slightly behind the player's right shoulder/hip.
-        pose.translate(0.58D, player.isCrouching() ? -0.18D : -0.38D, 0.42D);
+        // A small idle bob makes the companion feel alive while it follows the player.
+        double bob = Math.sin((player.tickCount + event.getPartialTick()) * 0.16D) * 0.035D;
+        // Render beside and slightly behind the player's right hip.
+        pose.translate(0.58D, (player.isCrouching() ? -0.18D : -0.38D) + bob, 0.42D);
         float scale = id.equals("spirit_fox") ? 0.92F : 0.82F;
         pose.scale(scale, scale, scale);
         minecraft.getEntityRenderDispatcher().render(pet, 0.0D, 0.0D, 0.0D,
