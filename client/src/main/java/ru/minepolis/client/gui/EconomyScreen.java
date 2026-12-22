@@ -567,29 +567,15 @@ public final class EconomyScreen extends Screen {
             return;
         }
 
-        int legendX = x + 12;
-        int legendY = y + 9;
-        int visibleLegend = Math.min(3, lines.size());
-        for (int i = 0; i < visibleLegend; i++) {
-            EconomyMessage.MetroLineEntry line = lines.get(i);
-            graphics.fill(legendX, legendY + 5, legendX + 18, legendY + 8, 0xFF000000 | line.color());
-            String label = font.plainSubstrByWidth(line.name(), 92)
-                    + ("VERTICAL".equals(line.orientation()) ? " ↕" : " ↔");
-            graphics.drawString(font, label, legendX + 24, legendY + 1, TEXT_COLOR);
-            legendX += 34 + font.width(label) + 12;
-        }
-        if (lines.size() > visibleLegend)
-            graphics.drawString(font, "+" + (lines.size() - visibleLegend) + " веток",
-                    Math.min(legendX, right - 58), legendY + 1, MUTED_COLOR);
-        graphics.drawString(font, "ПЕРЕТАСКИВАЙТЕ КАРТУ МЫШЬЮ  •  КОЛЕСО — МАСШТАБ",
-                x + 12, y + 25, MUTED_COLOR);
+        graphics.drawString(font, "Перетаскивайте карту мышью, колесо — масштаб.",
+                x + 12, y + 9, MUTED_COLOR);
         MetroMapRenderer.render(graphics, font, lines, stations,
                 metroMapLeft(), metroMapTop(), metroMapRight(), metroMapBottom(),
                 metroPanX, metroPanY, metroZoom);
     }
 
     private int metroMapLeft() { return left + SIDEBAR_WIDTH + 18 + 10; }
-    private int metroMapTop() { return top + 65 + 46 + 44; }
+    private int metroMapTop() { return top + 65 + 46 + 28; }
     private int metroMapRight() { return left + panelWidth - 18 - 10; }
     private int metroMapBottom() { return top + panelHeight - 16 - 12; }
 
@@ -620,7 +606,7 @@ public final class EconomyScreen extends Screen {
             int tabX = x + 8 + i * (tabWidth + tabGap);
             int color = i == cosmeticRarityFilter ? rarityColorForFilter(i) : 0xFF555B65;
             drawBorder(graphics, tabX, tabY, tabX + tabWidth, tabY + 19, color);
-            drawCenteredText(graphics, filters[i], tabX + tabWidth / 2, tabY + 6,
+            graphics.drawCenteredString(font, filters[i], tabX + tabWidth / 2, tabY + 6,
                     i == cosmeticRarityFilter ? color : MUTED_COLOR);
         }
 
@@ -634,8 +620,8 @@ public final class EconomyScreen extends Screen {
         int gapX = 8;
         int gapY = 6;
         int cardWidth = (right - x - 24 - gapX) / 2;
-        int cardHeight = 70;
-        int visibleRows = 3;
+        int cardHeight = 100;
+        int visibleRows = 2;
         int totalRows = (filtered.size() + 1) / 2;
         cosmeticScroll = Math.max(0, Math.min(cosmeticScroll, Math.max(0, totalRows - visibleRows)));
 
@@ -657,32 +643,33 @@ public final class EconomyScreen extends Screen {
                 graphics.fill(cardX + 3, cardY + 7, cardX + 5, cardY + cardHeight - 7, rarity);
 
                 int textX = cardX + 11;
-                int textRight = cardX + cardWidth - 86;
-                int textWidth = Math.max(30, textRight - textX);
-                graphics.drawString(font, font.plainSubstrByWidth(
-                        item.name(), textWidth), textX, cardY + 6,
-                        selected ? TEXT_COLOR : 0xFFE0E0E0);
+                int textWidth = cardWidth - 22;
+                graphics.drawString(font, font.plainSubstrByWidth(item.name(), textWidth),
+                        textX, cardY + 6, selected ? TEXT_COLOR : 0xFFE0E0E0);
                 String meta = rarityLabel(item.rarity()) + "  •  " + typeLabel(item.type());
                 graphics.drawString(font, font.plainSubstrByWidth(meta, textWidth),
                         textX, cardY + 20, rarity);
-                graphics.drawString(font, font.plainSubstrByWidth(item.description(), textWidth),
-                        textX, cardY + 34, MUTED_COLOR);
+
+                // Descriptions use the full card width and wrap instead of being clipped to one line.
+                drawWrappedText(graphics, item.description(), textX, cardY + 34,
+                        textWidth, 11, 4, MUTED_COLOR);
+
                 String price = owned ? "В КОЛЛЕКЦИИ"
                         : item.price() + " " + EconomyClientState.currencySymbol();
-                graphics.drawString(font, font.plainSubstrByWidth(price, textWidth),
-                        textX, cardY + 51, owned ? 0xFF65D6A0 : 0xFFFFD166);
+                graphics.drawString(font, price, textX, cardY + 83,
+                        owned ? 0xFF65D6A0 : 0xFFFFD166);
 
                 int actionLeft = cardX + cardWidth - 78;
-                int actionTop = cardY + 42;
+                int actionTop = cardY + 77;
                 int actionColor = pending ? 0xFF555555 : equipped ? 0xFF65D6A0
                         : owned ? 0xFF73B7FF : 0xFFFFD166;
                 drawBorder(graphics, actionLeft, actionTop, cardX + cardWidth - 8,
-                        actionTop + 21, actionColor);
+                        actionTop + 19, actionColor);
                 String actionLabel = pending ? "ОЖИДАНИЕ"
                         : equipped ? "СНЯТЬ" : owned ? "НАДЕТЬ" : "КУПИТЬ";
-                drawCenteredText(graphics, actionLabel,
+                graphics.drawCenteredString(font, actionLabel,
                         (actionLeft + cardX + cardWidth - 8) / 2,
-                        actionTop + 7, pending ? MUTED_COLOR : TEXT_COLOR);
+                        actionTop + 6, pending ? MUTED_COLOR : TEXT_COLOR);
             }
         }
 
@@ -711,6 +698,30 @@ public final class EconomyScreen extends Screen {
                     action.equals("PURCHASED") || action.equals("EQUIPPED")
                             || action.equals("UNEQUIPPED") ? 0xFF65D6A0 : 0xFFFF8585);
         }
+    }
+
+    private void drawWrappedText(GuiGraphics graphics, String value, int x, int y,
+                                 int maxWidth, int lineHeight, int maxLines, int color) {
+        if (value == null || value.isBlank()) return;
+        StringBuilder line = new StringBuilder();
+        int renderedLines = 0;
+        for (String word : value.trim().split("\\s+")) {
+            String candidate = line.isEmpty() ? word : line + " " + word;
+            if (font.width(candidate) <= maxWidth) {
+                line.setLength(0);
+                line.append(candidate);
+            } else {
+                if (!line.isEmpty()) {
+                    graphics.drawString(font, line.toString(), x, y + renderedLines * lineHeight, color);
+                    renderedLines++;
+                    if (renderedLines >= maxLines) return;
+                }
+                line.setLength(0);
+                line.append(word);
+            }
+        }
+        if (!line.isEmpty() && renderedLines < maxLines)
+            graphics.drawString(font, line.toString(), x, y + renderedLines * lineHeight, color);
     }
 
     private EconomyMessage.CosmeticEntry selectedCosmetic() {
@@ -1328,11 +1339,11 @@ public final class EconomyScreen extends Screen {
                 int gapX = 8;
                 int gapY = 6;
                 int cardWidth = (shopRight - shopX - 24 - gapX) / 2;
-                int cardHeight = 70;
+                int cardHeight = 100;
                 int row = (int) ((mouseY - gridY) / (cardHeight + gapY));
                 int column = (int) ((mouseX - gridX) / (cardWidth + gapX));
-                if (row >= 0 && row < 3 && column >= 0 && column < 2
-                        && mouseY < gridY + 3 * cardHeight + 2 * gapY
+                if (row >= 0 && row < 2 && column >= 0 && column < 2
+                        && mouseY < gridY + 2 * cardHeight + gapY
                         && mouseX < gridX + 2 * cardWidth + gapX) {
                     int index = (cosmeticScroll + row) * 2 + column;
                     if (index >= 0 && index < filtered.size()) {
@@ -1341,7 +1352,7 @@ public final class EconomyScreen extends Screen {
                         int cardX = gridX + column * (cardWidth + gapX);
                         int cardY = gridY + row * (cardHeight + gapY);
                         boolean actionClick = mouseX >= cardX + cardWidth - 78
-                                && mouseY >= cardY + 42 && mouseY < cardY + 63;
+                                && mouseY >= cardY + 77 && mouseY < cardY + 96;
                         if (actionClick
                                 && !"PENDING".equals(EconomyClientState.cosmeticActionCode())) {
                             if (EconomyClientState.ownedCosmetics().contains(item.id())) {
@@ -1413,7 +1424,7 @@ public final class EconomyScreen extends Screen {
             int shopY = top + 65 + 46;
             int shopRight = left + panelWidth - 18;
             if (uiX >= shopX + 8 && uiX < shopRight - 8
-                    && uiY >= shopY + 30 && uiY < shopY + 30 + 3 * 70 + 2 * 6) {
+                    && uiY >= shopY + 30 && uiY < shopY + 30 + 2 * 100 + 6) {
                 List<EconomyMessage.CosmeticEntry> filtered = EconomyClientState.cosmetics().stream()
                         .filter(item -> cosmeticRarityFilter == 0
                                 || item.rarity().equals(rarityName(cosmeticRarityFilter)))
