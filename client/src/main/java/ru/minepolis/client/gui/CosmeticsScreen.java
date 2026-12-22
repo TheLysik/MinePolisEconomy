@@ -183,8 +183,8 @@ public final class CosmeticsScreen extends Screen {
             g.fill(cx + 31, cy - 38, cx + 65, cy + 22, color);
             for (int i = 0; i < 4; i++) {
                 int y = cy - 30 + i * 13;
-                g.fill(cx - 61 + i * 5, y, cx - 32, y + 3, 0x667FFFFFF);
-                g.fill(cx + 32, y, cx + 61 - i * 5, y + 3, 0x667FFFFFF);
+                g.fill(cx - 61 + i * 5, y, cx - 32, y + 3, 0x667FFFFF);
+                g.fill(cx + 32, y, cx + 61 - i * 5, y + 3, 0x667FFFFF);
             }
             return;
         }
