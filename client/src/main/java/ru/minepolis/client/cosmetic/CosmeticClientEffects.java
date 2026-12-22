@@ -1,0 +1,156 @@
+package ru.minepolis.client.cosmetic;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Cat;
+import net.minecraft.world.entity.animal.Fox;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.client.event.RenderPlayerEvent;
+import net.neoforged.neoforge.event.tick.ClientTickEvent;
+import ru.minepolis.client.network.EconomyClientState;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Lightweight client-only cosmetic presentation. Particle work is throttled and
+ * restricted to nearby visible players; pets are client-side render-only entities.
+ */
+public final class CosmeticClientEffects {
+    private static final double MAX_RENDER_DISTANCE_SQUARED = 48.0D * 48.0D;
+    private static final Map<UUID, LivingEntity> PETS = new HashMap<>();
+    private static int tick;
+
+    private CosmeticClientEffects() { }
+
+    public static void onClientTick(ClientTickEvent.Post event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft.level;
+        Player viewer = minecraft.player;
+        if (level == null || viewer == null) {
+            PETS.clear();
+            return;
+        }
+        tick++;
+        if (tick % 3 != 0) return;
+
+        Map<UUID, String> equipped = EconomyClientState.equippedPlayers();
+        for (Player player : level.players()) {
+            if (player.isRemoved() || player.isInvisibleTo(viewer)
+                    || player.distanceToSqr(viewer) > MAX_RENDER_DISTANCE_SQUARED) continue;
+            String id = equipped.get(player.getUUID());
+            if (id == null) continue;
+            renderParticles(level, player, id);
+        }
+
+        Iterator<Map.Entry<UUID, LivingEntity>> iterator = PETS.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, LivingEntity> entry = iterator.next();
+            boolean present = level.players().stream().anyMatch(player -> player.getUUID().equals(entry.getKey()));
+            if (!present) iterator.remove();
+        }
+    }
+
+    private static void renderParticles(ClientLevel level, Player player, String id) {
+        double angle = (player.tickCount * 0.18D) % (Math.PI * 2.0D);
+        double radius = 0.48D;
+        double x = player.getX() + Math.cos(angle) * radius;
+        double z = player.getZ() + Math.sin(angle) * radius;
+        switch (id) {
+            case "halo_snow", "halo_celestial" -> {
+                double haloAngle = angle * 0.72D;
+                double haloRadius = id.equals("halo_celestial") ? 0.62D : 0.48D;
+                level.addParticle(id.equals("halo_celestial") ? ParticleTypes.END_ROD : ParticleTypes.WAX_ON,
+                        player.getX() + Math.cos(haloAngle) * haloRadius,
+                        player.getY() + 2.15D,
+                        player.getZ() + Math.sin(haloAngle) * haloRadius, 0.0D, 0.005D, 0.0D);
+            }
+            case "cherry_drift", "cherry_blossom", "cherry_leaf" -> {
+                double height = 0.15D + ((player.tickCount * 0.035D) % 1.65D);
+                level.addParticle(ParticleTypes.CHERRY_LEAVES, x, player.getY() + height, z,
+                        -Math.sin(angle) * 0.015D, 0.025D, Math.cos(angle) * 0.015D);
+            }
+            case "aura_mint", "moon_orbit" -> {
+                double auraAngle = angle * 1.4D;
+                level.addParticle(id.equals("moon_orbit") ? ParticleTypes.END_ROD : ParticleTypes.ENCHANT,
+                        player.getX() + Math.cos(auraAngle) * 0.72D,
+                        player.getY() + 0.75D + Math.sin(auraAngle * 1.7D) * 0.35D,
+                        player.getZ() + Math.sin(auraAngle) * 0.72D, 0.0D, 0.01D, 0.0D);
+            }
+            case "starfall" -> level.addParticle(ParticleTypes.FIREWORK,
+                    player.getX() + Math.cos(angle) * 0.45D,
+                    player.getY() + 1.9D + Math.sin(angle * 2.0D) * 0.18D,
+                    player.getZ() + Math.sin(angle) * 0.45D, 0.0D, -0.035D, 0.0D);
+            case "phoenix_crown" -> level.addParticle(ParticleTypes.FLAME,
+                    player.getX() + Math.cos(angle) * 0.58D,
+                    player.getY() + 2.0D,
+                    player.getZ() + Math.sin(angle) * 0.58D, 0.0D, 0.025D, 0.0D);
+            case "fox_companion", "cat_companion", "spirit_fox" -> {
+                // The companion itself is rendered as a small vanilla animal in onRenderPlayer.
+                if (player.tickCount % 12 == 0) {
+                    level.addParticle(ParticleTypes.HAPPY_VILLAGER,
+                            player.getX() + Math.cos(angle) * 0.7D,
+                            player.getY() + 0.45D,
+                            player.getZ() + Math.sin(angle) * 0.7D, 0.0D, 0.02D, 0.0D);
+                }
+            }
+            default -> { }
+        }
+    }
+
+    public static void onRenderPlayer(RenderPlayerEvent.Post event) {
+        Player player = event.getEntity();
+        String id = EconomyClientState.equippedPlayers().get(player.getUUID());
+        if (id == null || !id.endsWith("_companion") && !id.equals("spirit_fox")) return;
+
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null || minecraft.player == null
+                || player.distanceToSqr(minecraft.player) > MAX_RENDER_DISTANCE_SQUARED) return;
+
+        LivingEntity pet = PETS.computeIfAbsent(player.getUUID(), ignored -> createPet(player, id));
+        if (pet == null) return;
+        pet.tickCount = player.tickCount;
+        pet.setYRot(player.getYRot());
+        pet.setYHeadRot(player.getYRot());
+        pet.setYBodyRot(player.getYRot());
+
+        PoseStack pose = event.getPoseStack();
+        pose.pushPose();
+        // Render beside and slightly behind the player's right shoulder/hip.
+        pose.translate(0.58D, player.isCrouching() ? -0.18D : -0.38D, 0.42D);
+        float scale = id.equals("spirit_fox") ? 0.56F : 0.48F;
+        pose.scale(scale, scale, scale);
+        minecraft.getEntityRenderDispatcher().render(pet, 0.0D, 0.0D, 0.0D,
+                player.getYRot(), event.getPartialTick(), pose, event.getMultiBufferSource(),
+                event.getPackedLight());
+        pose.popPose();
+    }
+
+    private static LivingEntity createPet(Player owner, String id) {
+        if (id.equals("cat_companion")) {
+            Cat cat = EntityType.CAT.create(owner.level());
+            if (cat == null) return null;
+            cat.setBaby(true);
+            cat.setNoAi(true);
+            cat.setSilent(true);
+            return cat;
+        }
+        Fox fox = EntityType.FOX.create(owner.level());
+        if (fox == null) return null;
+        fox.setBaby(true);
+        fox.setNoAi(true);
+        fox.setSilent(true);
+        return fox;
+    }
+
+    public static void clear() {
+        PETS.clear();
+        tick = 0;
+    }
+}
