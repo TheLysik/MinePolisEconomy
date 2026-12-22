@@ -869,18 +869,20 @@ public final class EconomyScreen extends Screen {
                 case "LEGENDARY" -> 0xFFFFD166;
                 default -> 0xFFB0B5BE;
             };
-            graphics.drawString(font, trimContractText(offer.title(), 30),
-                    x + 13, cardY + 6, TEXT_COLOR);
-            graphics.drawString(font, trimContractText(offer.description(), 42),
-                    x + 13, cardY + 21, MUTED_COLOR);
+            graphics.renderItem(cosmeticIcon(offer.cosmeticId()), x + 10, cardY + 10);
+            graphics.drawString(font, trimContractText(offer.title(), 27),
+                    x + 34, cardY + 6, TEXT_COLOR);
+            graphics.drawString(font, trimContractText(offer.description(), 38),
+                    x + 34, cardY + 21, MUTED_COLOR);
             int remaining = Math.max(0, offer.totalSupply() - offer.soldCount());
             String stock = rarityLabel(offer.rarity()) + " · ОСТАЛОСЬ " + remaining + "/" + offer.totalSupply();
-            graphics.drawString(font, trimContractText(stock, 40), x + 13, cardY + 39, rarityColor);
+            graphics.drawString(font, trimContractText(stock, 34), x + 34, cardY + 39, rarityColor);
 
             int buttonX = right - 112;
-            boolean owned = offer.ownedSerialNumber() != null;
+            boolean owned = offer.cosmeticOwned();
             boolean active = "ACTIVE".equals(offer.status()) && remaining > 0 && !owned;
-            String label = owned ? "КУПЛЕНО #" + offer.ownedSerialNumber()
+            String label = offer.ownedSerialNumber() != null ? "КУПЛЕНО #" + offer.ownedSerialNumber()
+                    : owned ? "УЖЕ ЕСТЬ"
                     : remaining == 0 || "SOLD_OUT".equals(offer.status()) ? "РАСПРОДАНО"
                     : "ACTIVE".equals(offer.status()) ? "КУПИТЬ"
                     : "НЕДОСТУПНО";
@@ -1498,7 +1500,7 @@ public final class EconomyScreen extends Screen {
                     if (mouseY >= cardY + 29 && mouseY < cardY + 50
                             && mouseX >= offerRight - 112 && mouseX < offerRight - 14) {
                         EconomyMessage.RestrictedOfferEntry offer = offers.get(index);
-                        if (offer.ownedSerialNumber() == null && "ACTIVE".equals(offer.status())
+                        if (!offer.cosmeticOwned() && "ACTIVE".equals(offer.status())
                                 && offer.soldCount() < offer.totalSupply()
                                 && !"PENDING".equals(EconomyClientState.restrictedOfferPurchaseStatus())) {
                             EconomyClientNetwork.buyRestrictedOffer(offer.id());
