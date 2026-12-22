@@ -26,7 +26,13 @@ public sealed interface EconomyMessage permits
         EconomyMessage.RequestContractAction,
         EconomyMessage.ContractOperationResponse,
         EconomyMessage.RequestMetro,
-        EconomyMessage.MetroResponse {
+        EconomyMessage.MetroResponse,
+        EconomyMessage.RequestCosmetics,
+        EconomyMessage.CosmeticsResponse,
+        EconomyMessage.RequestCosmeticPurchase,
+        EconomyMessage.RequestCosmeticEquip,
+        EconomyMessage.RequestCosmeticUnequip,
+        EconomyMessage.CosmeticActionResponse {
 
     record RequestBalance() implements EconomyMessage { }
 
@@ -218,6 +224,49 @@ public sealed interface EconomyMessage permits
             stations = List.copyOf(Objects.requireNonNull(stations, "stations"));
             if (lines.size() > 32 || stations.size() > 256)
                 throw new IllegalArgumentException("Metro scheme is too large.");
+        }
+    }
+
+
+    record RequestCosmetics() implements EconomyMessage { }
+
+    record CosmeticEntry(String id, String name, String description, String rarity,
+                         String type, String model, int price) {
+        public CosmeticEntry {
+            requireText(id, 32, "cosmetic id");
+            requireText(name, 48, "cosmetic name");
+            requireText(description, 120, "cosmetic description");
+            requireText(rarity, 16, "cosmetic rarity");
+            requireText(type, 16, "cosmetic type");
+            requireText(model, 32, "cosmetic model");
+            if (price < 0 || price > 1_000_000) throw new IllegalArgumentException("Invalid cosmetic price.");
+        }
+    }
+
+    record CosmeticsResponse(List<CosmeticEntry> items, List<String> owned, String equipped)
+            implements EconomyMessage {
+        public CosmeticsResponse {
+            items = List.copyOf(Objects.requireNonNull(items, "items"));
+            owned = List.copyOf(Objects.requireNonNull(owned, "owned"));
+            if (items.size() > 64 || owned.size() > 64) throw new IllegalArgumentException("Cosmetic catalogue is too large.");
+            if (equipped != null && equipped.length() > 32) throw new IllegalArgumentException("Invalid equipped cosmetic.");
+        }
+    }
+
+    record RequestCosmeticPurchase(String cosmeticId) implements EconomyMessage {
+        public RequestCosmeticPurchase { requireText(cosmeticId, 32, "cosmetic id"); }
+    }
+
+    record RequestCosmeticEquip(String cosmeticId) implements EconomyMessage {
+        public RequestCosmeticEquip { requireText(cosmeticId, 32, "cosmetic id"); }
+    }
+
+    record RequestCosmeticUnequip() implements EconomyMessage { }
+
+    record CosmeticActionResponse(String status, String cosmeticId) implements EconomyMessage {
+        public CosmeticActionResponse {
+            requireText(status, 32, "cosmetic status");
+            if (cosmeticId != null && cosmeticId.length() > 32) throw new IllegalArgumentException("Invalid cosmetic id.");
         }
     }
 
