@@ -7,6 +7,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -126,6 +128,22 @@ public final class CosmeticRepository {
                 }
             } catch (SQLException exception) {
                 throw new CosmeticPersistenceException("Could not equip cosmetic.", exception);
+            }
+        }, databaseExecutor);
+    }
+
+
+    public CompletionStage<Map<UUID, String>> findAllEquipped() {
+        return CompletableFuture.supplyAsync(() -> {
+            try (Connection connection = dataSource.getConnection();
+                 PreparedStatement statement = connection.prepareStatement(
+                         "SELECT player_uuid, cosmetic_id FROM minepolis_cosmetic_equipped LIMIT 256");
+                 ResultSet rs = statement.executeQuery()) {
+                Map<UUID, String> equipped = new LinkedHashMap<>();
+                while (rs.next()) equipped.put(UUID.fromString(rs.getString(1)), rs.getString(2));
+                return Map.copyOf(equipped);
+            } catch (SQLException exception) {
+                throw new CosmeticPersistenceException("Could not load equipped cosmetics.", exception);
             }
         }, databaseExecutor);
     }
