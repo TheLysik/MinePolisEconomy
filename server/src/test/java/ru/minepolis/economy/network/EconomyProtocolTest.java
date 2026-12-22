@@ -3,6 +3,7 @@ package ru.minepolis.economy.network;
 import org.junit.jupiter.api.Test;
 import ru.minepolis.common.EconomyMessage;
 import ru.minepolis.common.EconomyProtocol;
+import ru.minepolis.common.CosmeticCatalog;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -168,6 +169,35 @@ class EconomyProtocolTest {
         byte[] encoded = EconomyProtocol.encode(expected);
         assertTrue(encoded.length <= EconomyProtocol.MAX_MESSAGE_SIZE);
         assertEquals(expected, EconomyProtocol.decode(encoded));
+    }
+
+
+    @Test
+    void cosmeticShopMessagesRoundTripWithTheFullCatalogue() {
+        List<EconomyMessage.CosmeticEntry> items = CosmeticCatalog.all().stream()
+                .map(item -> new EconomyMessage.CosmeticEntry(item.id(), item.name(), item.description(),
+                        item.rarity(), item.type(), item.model(), item.price()))
+                .toList();
+        EconomyMessage.CosmeticsResponse response = new EconomyMessage.CosmeticsResponse(
+                items, List.of("halo_snow", "cat_companion"), "halo_snow");
+        assertEquals(response, EconomyProtocol.decode(EconomyProtocol.encode(response)));
+
+        UUID playerId = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+        EconomyMessage.CosmeticPlayersResponse players = new EconomyMessage.CosmeticPlayersResponse(
+                List.of(new EconomyMessage.CosmeticPlayerEntry(playerId, "fox_companion")));
+        assertEquals(players, EconomyProtocol.decode(EconomyProtocol.encode(players)));
+
+        assertEquals(new EconomyMessage.RequestCosmetics(),
+                EconomyProtocol.decode(EconomyProtocol.encode(new EconomyMessage.RequestCosmetics())));
+        assertEquals(new EconomyMessage.RequestCosmeticPurchase("cherry_drift"),
+                EconomyProtocol.decode(EconomyProtocol.encode(new EconomyMessage.RequestCosmeticPurchase("cherry_drift"))));
+        assertEquals(new EconomyMessage.RequestCosmeticEquip("cherry_drift"),
+                EconomyProtocol.decode(EconomyProtocol.encode(new EconomyMessage.RequestCosmeticEquip("cherry_drift"))));
+        assertEquals(new EconomyMessage.RequestCosmeticUnequip(),
+                EconomyProtocol.decode(EconomyProtocol.encode(new EconomyMessage.RequestCosmeticUnequip())));
+        assertEquals(new EconomyMessage.CosmeticActionResponse("PURCHASED", "cherry_drift"),
+                EconomyProtocol.decode(EconomyProtocol.encode(
+                        new EconomyMessage.CosmeticActionResponse("PURCHASED", "cherry_drift"))));
     }
 
     @Test
