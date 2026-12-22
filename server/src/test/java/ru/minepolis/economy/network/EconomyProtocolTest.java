@@ -201,6 +201,41 @@ class EconomyProtocolTest {
     }
 
     @Test
+    void restrictedOfferMessagesRoundTrip() {
+        UUID offerId = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+        UUID operationId = UUID.fromString("123e4567-e89b-12d3-a456-426614174001");
+        EconomyMessage.RequestRestrictedOffers request = new EconomyMessage.RequestRestrictedOffers();
+        assertEquals(request, EconomyProtocol.decode(EconomyProtocol.encode(request)));
+
+        EconomyMessage.RestrictedOfferEntry entry = new EconomyMessage.RestrictedOfferEntry(
+                offerId, "halo_snow", "Снежный нимб", "Тонкое кольцо белых мерцающих частиц над головой.",
+                "COMMON", "1250.0000", 25, 4, "ACTIVE", null);
+        EconomyMessage.RestrictedOffersResponse catalog =
+                new EconomyMessage.RestrictedOffersResponse(List.of(entry));
+        assertEquals(catalog, EconomyProtocol.decode(EconomyProtocol.encode(catalog)));
+
+        EconomyMessage.RequestBuyRestrictedOffer buy =
+                new EconomyMessage.RequestBuyRestrictedOffer(offerId, operationId);
+        assertEquals(buy, EconomyProtocol.decode(EconomyProtocol.encode(buy)));
+
+        EconomyMessage.RestrictedOfferPurchaseResponse purchased =
+                new EconomyMessage.RestrictedOfferPurchaseResponse(
+                        "SUCCESS", offerId, 5, new BigDecimal("8750.0000"));
+        assertEquals(purchased, EconomyProtocol.decode(EconomyProtocol.encode(purchased)));
+    }
+
+    @Test
+    void rejectsInvalidRestrictedOfferPayloads() {
+        UUID id = UUID.randomUUID();
+        assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RestrictedOfferEntry(
+                id, "halo_snow", "Нимб", "Описание", "COMMON", "0", 10, 0, "ACTIVE", null));
+        assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RestrictedOfferEntry(
+                id, "halo_snow", "Нимб", "Описание", "COMMON", "100", 10, 11, "ACTIVE", null));
+        assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RestrictedOfferPurchaseResponse(
+                "SUCCESS", id, null, null));
+    }
+
+    @Test
     void errorResponseRoundTrips() {
         EconomyMessage.ErrorResponse expected = new EconomyMessage.ErrorResponse("account_unavailable");
         assertEquals(expected, EconomyProtocol.decode(EconomyProtocol.encode(expected)));
