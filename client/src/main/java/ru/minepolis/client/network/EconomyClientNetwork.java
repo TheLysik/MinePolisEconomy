@@ -101,6 +101,26 @@ public final class EconomyClientNetwork {
         }
     }
 
+    public static void requestRestrictedOffers() {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setRestrictedOffersError();
+            return;
+        }
+        EconomyClientState.setRestrictedOffersLoading();
+        send(new EconomyMessage.RequestRestrictedOffers(), 9);
+    }
+
+    public static void buyRestrictedOffer(UUID offerId) {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setRestrictedOfferPurchaseResult(
+                    "not_connected", offerId, null, null);
+            return;
+        }
+        UUID operationId = UUID.randomUUID();
+        EconomyClientState.setRestrictedOfferPurchasePending(offerId);
+        send(new EconomyMessage.RequestBuyRestrictedOffer(offerId, operationId), 10);
+    }
+
     private static void send(EconomyMessage message, int requestType) {
         try {
             PacketDistributor.sendToServer(new EconomyRequestPayload(EconomyProtocol.encode(message)));
@@ -113,6 +133,9 @@ public final class EconomyClientNetwork {
                 case 5 -> EconomyClientState.setBankOperationError("server_channel_unavailable");
                 case 6 -> EconomyClientState.setContractsError("server_channel_unavailable");
                 case 7, 8 -> EconomyClientState.setContractOperation("server_channel_unavailable");
+                case 9 -> EconomyClientState.setRestrictedOffersError();
+                case 10 -> EconomyClientState.setRestrictedOfferPurchaseResult(
+                        "server_channel_unavailable", EconomyClientState.restrictedOfferPurchaseId(), null, null);
                 default -> EconomyClientState.setError("server_channel_unavailable");
             }
         }
@@ -147,8 +170,18 @@ public final class EconomyClientNetwork {
         } else if (message instanceof EconomyMessage.BankOperationResponse response) {
             EconomyClientState.setBankOperationResult(response.status(), response.amount(),
                     response.walletBalance(), response.bankBalance());
+        } else if (message instanceof EconomyMessage.RestrictedOffersResponse response) {
+            EconomyClientState.setRestrictedOffers(response.entries());
+        } else if (message instanceof EconomyMessage.RestrictedOfferPurchaseResponse response) {
+            EconomyClientState.setRestrictedOfferPurchaseResult(response.status(), response.offerId(),
+                    response.serialNumber(), response.balance());
         } else if (message instanceof EconomyMessage.ErrorResponse response) {
-            if (EconomyClientState.historyStatus() == EconomyClientState.HistoryStatus.LOADING)
+            if (EconomyClientState.restrictedOffersStatus() == EconomyClientState.RestrictedOffersStatus.LOADING)
+                EconomyClientState.setRestrictedOffersError();
+            else if ("PENDING".equals(EconomyClientState.restrictedOfferPurchaseStatus()))
+                EconomyClientState.setRestrictedOfferPurchaseResult(response.code(),
+                        EconomyClientState.restrictedOfferPurchaseId(), null, null);
+            else if (EconomyClientState.historyStatus() == EconomyClientState.HistoryStatus.LOADING)
                 EconomyClientState.setHistoryError(response.code());
             else if (EconomyClientState.playersStatus() == EconomyClientState.PlayersStatus.LOADING)
                 EconomyClientState.setPlayersError();
