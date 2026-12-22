@@ -24,6 +24,9 @@ import org.lwjgl.glfw.GLFW;
 import com.mojang.math.Axis;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 
 /**
  * Main MinePolis window. Navigation is deliberately independent from the
@@ -93,6 +96,8 @@ public final class EconomyScreen extends Screen {
     private boolean metroDragging;
     private int cosmeticRarityFilter;
     private String selectedCosmeticId;
+    private String previewPetId;
+    private LivingEntity previewPet;
 
     public EconomyScreen() {
         super(Component.literal("MinePolis"));
@@ -666,14 +671,30 @@ public final class EconomyScreen extends Screen {
                     (previewX + previewRight) / 2, previewY + 10, TEXT_COLOR);
             drawCenteredText(graphics, rarityLabel(selected.rarity()) + "  •  " + typeLabel(selected.type()),
                     (previewX + previewRight) / 2, previewY + 25, rarity);
-            ItemStack model = cosmeticPreviewItem(selected);
-            graphics.pose().pushPose();
-            graphics.pose().translate((previewX + previewRight) / 2.0F, previewY + 91.0F, 80.0F);
-            float rotation = (Util.getMillis() % 8000L) / 8000.0F * 360.0F;
-            graphics.pose().mulPose(Axis.ZP.rotationDegrees(rotation));
-            graphics.pose().scale(2.6F, 2.6F, 1.0F);
-            graphics.renderItem(model, -8, -8);
-            graphics.pose().popPose();
+            if ("PET".equals(selected.type())) {
+                if (!selected.id().equals(previewPetId)) {
+                    previewPetId = selected.id();
+                    previewPet = createPreviewPet(selected);
+                }
+                if (previewPet != null) {
+                    previewPet.tickCount = (int) (Util.getMillis() / 50L);
+                    InventoryScreen.renderEntityInInventoryFollowsMouse(graphics,
+                            previewX + 18, previewY + 35, previewRight - 18, previewBottom - 24,
+                            38, 0.12F, mouseX, mouseY, previewPet);
+                }
+            } else {
+                previewPet = null;
+                previewPetId = null;
+                ItemStack model = cosmeticPreviewItem(selected);
+                graphics.pose().pushPose();
+                graphics.pose().translate((previewX + previewRight) / 2.0F, previewY + 91.0F, 80.0F);
+                float rotation = (Util.getMillis() % 8000L) / 8000.0F * 360.0F;
+                graphics.pose().mulPose(Axis.ZP.rotationDegrees(rotation));
+                graphics.pose().scale(2.6F, 2.6F, 1.0F);
+                graphics.renderItem(model, -8, -8);
+                graphics.pose().popPose();
+                drawPreviewOrbit(graphics, (previewX + previewRight) / 2, previewY + 91, rarity);
+            }
             drawCenteredText(graphics, selected.description(),
                     (previewX + previewRight) / 2, previewBottom - 22, MUTED_COLOR);
         } else {
@@ -711,6 +732,32 @@ public final class EconomyScreen extends Screen {
             drawText(graphics, message, previewX, actionY + 30,
                     action.equals("PURCHASED") || action.equals("EQUIPPED") || action.equals("UNEQUIPPED")
                             ? 0xFF65D6A0 : 0xFFFF8585);
+        }
+    }
+
+
+    private LivingEntity createPreviewPet(EconomyMessage.CosmeticEntry item) {
+        if (Minecraft.getInstance().level == null) return null;
+        LivingEntity entity = item.id().equals("cat_companion")
+                ? EntityType.CAT.create(Minecraft.getInstance().level)
+                : EntityType.FOX.create(Minecraft.getInstance().level);
+        if (entity != null) {
+            entity.setNoAi(true);
+            entity.setSilent(true);
+            entity.setYRot(20.0F);
+            entity.setYHeadRot(20.0F);
+        }
+        return entity;
+    }
+
+    private void drawPreviewOrbit(GuiGraphics graphics, int centerX, int centerY, int color) {
+        double phase = Util.getMillis() * 0.0014D;
+        for (int i = 0; i < 8; i++) {
+            double angle = phase + Math.PI * 2.0D * i / 8.0D;
+            int px = centerX + (int) Math.round(Math.cos(angle) * 34.0D);
+            int py = centerY + (int) Math.round(Math.sin(angle) * 20.0D);
+            int size = i % 2 == 0 ? 3 : 2;
+            graphics.fill(px - size / 2, py - size / 2, px + size / 2 + 1, py + size / 2 + 1, color);
         }
     }
 
