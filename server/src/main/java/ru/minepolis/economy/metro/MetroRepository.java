@@ -138,9 +138,12 @@ public final class MetroRepository {
                 try {
                     int x, y;
                     String anchorName;
+                    String parentOrientation;
                     try (PreparedStatement find = c.prepareStatement("""
-                            SELECT map_x,map_y,name FROM minepolis_metro_stations
-                            WHERE line_id=? AND station_id=?
+                            SELECT s.map_x,s.map_y,s.name,l.orientation
+                            FROM minepolis_metro_stations s
+                            INNER JOIN minepolis_metro_lines l ON l.line_id=s.line_id
+                            WHERE s.line_id=? AND s.station_id=?
                             """)) {
                         find.setString(1, parentLine);
                         find.setString(2, anchorId);
@@ -148,8 +151,17 @@ public final class MetroRepository {
                             if (!rs.next()) throw new IllegalArgumentException(
                                     "Станция «" + anchorId + "» не найдена на линии " + parentLine + ".");
                             x = rs.getInt(1); y = rs.getInt(2); anchorName = rs.getString(3);
+                            parentOrientation = rs.getString(4);
                         }
                     }
+                    boolean horizontalParent = "HORIZONTAL".equalsIgnoreCase(parentOrientation);
+                    boolean perpendicular = horizontalParent
+                            ? (direction.equals("UP") || direction.equals("DOWN"))
+                            : (direction.equals("LEFT") || direction.equals("RIGHT"));
+                    if (!perpendicular) throw new IllegalArgumentException(
+                            horizontalParent
+                                    ? "От горизонтальной линии ответвление создаётся только вверх или вниз."
+                                    : "От вертикальной линии ответвление создаётся только влево или вправо.");
                     String orientation = (direction.equals("LEFT") || direction.equals("RIGHT")) ? "HORIZONTAL" : "VERTICAL";
                     int endX = x, endY = y;
                     switch (direction) {
