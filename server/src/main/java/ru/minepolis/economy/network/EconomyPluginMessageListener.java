@@ -32,7 +32,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
     private static final long REQUEST_COOLDOWN_NANOS = 500_000_000L;
     private static final int HISTORY_PAGE_SIZE = 10;
     private final MinePolisEconomy plugin;
-    private final ConcurrentHashMap<UUID, Long> lastRequests = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<RequestKey, Long> lastRequests = new ConcurrentHashMap<>();
 
     public EconomyPluginMessageListener(MinePolisEconomy plugin) { this.plugin = plugin; }
 
@@ -59,8 +59,9 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
 
         UUID playerId = player.getUniqueId();
         long now = System.nanoTime();
+        RequestKey requestKey = new RequestKey(playerId, decoded.getClass());
         AtomicBoolean accepted = new AtomicBoolean();
-        lastRequests.compute(playerId, (ignored, previous) -> {
+        lastRequests.compute(requestKey, (ignored, previous) -> {
             if (previous == null || now - previous >= REQUEST_COOLDOWN_NANOS) {
                 accepted.set(true);
                 return now;
@@ -370,5 +371,10 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
     }
 
     @EventHandler
-    public void onPlayerQuit(PlayerQuitEvent event) { lastRequests.remove(event.getPlayer().getUniqueId()); }
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        lastRequests.keySet().removeIf(key -> key.playerId().equals(playerId));
+    }
+
+    private record RequestKey(UUID playerId, Class<?> requestType) { }
 }
