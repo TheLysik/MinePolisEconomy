@@ -33,6 +33,8 @@ public final class EconomyProtocol {
     private static final int REQUEST_CREATE_CONTRACT = 16;
     private static final int REQUEST_CONTRACT_ACTION = 17;
     private static final int CONTRACT_OPERATION_RESPONSE = 18;
+    private static final int REQUEST_METRO = 19;
+    private static final int METRO_RESPONSE = 20;
 
     private EconomyProtocol() { }
 
@@ -133,6 +135,20 @@ public final class EconomyProtocol {
                         writeString(out, entry.reason(), 240);
                         out.writeLong(entry.createdAtEpochMilli());
                     }
+                } else if (message instanceof EconomyMessage.RequestMetro) {
+                    out.writeByte(REQUEST_METRO);
+                } else if (message instanceof EconomyMessage.MetroResponse response) {
+                    out.writeByte(METRO_RESPONSE);
+                    out.writeByte(response.lines().size());
+                    for (EconomyMessage.MetroLineEntry line : response.lines()) {
+                        writeString(out, line.id(), 32); writeString(out, line.name(), 192); out.writeInt(line.color());
+                    }
+                    out.writeShort(response.stations().size());
+                    for (EconomyMessage.MetroStationEntry station : response.stations()) {
+                        writeString(out, station.lineId(), 32); writeString(out, station.id(), 32);
+                        writeString(out, station.name(), 192); out.writeShort(station.x());
+                        out.writeShort(station.y()); out.writeShort(station.position());
+                    }
                 } else {
                     throw new IllegalArgumentException("Unsupported economy message type.");
                 }
@@ -153,6 +169,21 @@ public final class EconomyProtocol {
             int type = in.readUnsignedByte();
             EconomyMessage result = switch (type) {
                 case REQUEST_BALANCE -> new EconomyMessage.RequestBalance();
+                case REQUEST_METRO -> new EconomyMessage.RequestMetro();
+                case METRO_RESPONSE -> {
+                    int lineCount = in.readUnsignedByte();
+                    if (lineCount > 32) throw new IllegalArgumentException("Too many metro lines.");
+                    ArrayList<EconomyMessage.MetroLineEntry> lines = new ArrayList<>(lineCount);
+                    for (int i = 0; i < lineCount; i++)
+                        lines.add(new EconomyMessage.MetroLineEntry(readString(in, 32), readString(in, 192), in.readInt()));
+                    int stationCount = in.readUnsignedShort();
+                    if (stationCount > 256) throw new IllegalArgumentException("Too many metro stations.");
+                    ArrayList<EconomyMessage.MetroStationEntry> stations = new ArrayList<>(stationCount);
+                    for (int i = 0; i < stationCount; i++)
+                        stations.add(new EconomyMessage.MetroStationEntry(readString(in, 32), readString(in, 32),
+                                readString(in, 192), in.readUnsignedShort(), in.readUnsignedShort(), in.readUnsignedShort()));
+                    yield new EconomyMessage.MetroResponse(lines, stations);
+                }
                 case REQUEST_BANK_BALANCE -> new EconomyMessage.RequestBankBalance();
                 case BANK_BALANCE_RESPONSE -> new EconomyMessage.BankBalanceResponse(
                         parseDecimal(readString(in, 32)));
