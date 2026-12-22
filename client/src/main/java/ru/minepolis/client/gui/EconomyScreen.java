@@ -41,8 +41,8 @@ public final class EconomyScreen extends Screen {
             0xFFD8D8D8, 0xFFCFCFCF, 0xFFE5E5E5, 0xFFBEBEBE, 0xFFD8D8D8,
             0xFFC8C8C8, 0xFFCFCFCF, 0xFFE5E5E5, 0xFFBEBEBE
     };
-    private static final int SIDEBAR_WIDTH = 164;
-    private static final int NAV_ROW_HEIGHT = 27;
+    private static final int SIDEBAR_WIDTH = 150;
+    private static final int NAV_ROW_HEIGHT = 25;
     private static final int CORNER_RADIUS = 28;
     private static final long OPEN_ANIMATION_MS = 620L;
     private static final long CLOSE_ANIMATION_MS = 520L;
@@ -99,8 +99,8 @@ public final class EconomyScreen extends Screen {
         openedAt = Util.getMillis();
 
         // Keep one stable design coordinate system; the complete window scales to the available GUI space.
-        panelWidth = 660;
-        panelHeight = 360;
+        panelWidth = 600;
+        panelHeight = 330;
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
 
