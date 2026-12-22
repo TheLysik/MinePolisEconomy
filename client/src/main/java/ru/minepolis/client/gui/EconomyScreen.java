@@ -288,7 +288,11 @@ public final class EconomyScreen extends Screen {
         graphics.fill(x, y, right, bottom, 0x55000000);
         graphics.fill(x, y + 1, right, y + 2, accent);
         if (hovered) graphics.fill(x, y, right, bottom, 0x22FFFFFF);
-        drawBorder(graphics, x, y, right, bottom, hovered ? accent : 0xFFFFFFFF);
+        int outline = hovered ? accent : 0xFFFFFFFF;
+        graphics.fill(x, y, right, y + 1, outline);
+        graphics.fill(x, bottom - 1, right, bottom, outline);
+        graphics.fill(x, y, x + 1, bottom, outline);
+        graphics.fill(right - 1, y, right, bottom, outline);
         graphics.drawString(font, title, x + 8, y + 9, TEXT_COLOR);
         graphics.drawString(font, subtitle, x + 8, y + 22, 0xFFD4DCE5);
         graphics.drawString(font, "ОТКРЫТЬ  →", x + 8, bottom - 17,
@@ -893,15 +897,15 @@ public final class EconomyScreen extends Screen {
 
     private void renderSectionPlaceholder(
             GuiGraphics graphics, int x, int y, int right, int bottom) {
-        int cardBottom = Math.min(y + 104, bottom - 38);
+        int cardBottom = Math.min(y + 112, bottom - 38);
         graphics.fill(x, y, right, cardBottom, 0xFF050505);
         drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
-        graphics.drawString(font, "СКОРО",
+        graphics.drawString(font, "НЕДВИЖИМОСТЬ",
                 x + 14, y + 18, ACCENT_COLOR);
-        graphics.drawString(font, "Этот раздел готовится к запуску.",
+        graphics.drawString(font, "РАЗДЕЛ СКОРО ОТКРОЕТСЯ",
                 x + 14, y + 42, TEXT_COLOR);
-
-
+        graphics.drawString(font, "Покупка, владение и доход от объектов города.",
+                x + 14, y + 67, MUTED_COLOR);
     }
 
 
