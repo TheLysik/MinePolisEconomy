@@ -48,12 +48,47 @@ public final class CosmeticRepository {
                             ON UPDATE CURRENT_TIMESTAMP
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """);
+                connection.setAutoCommit(false);
+                try {
+                    // Preserve existing purchases while replacing retired companion cosmetics.
+                    migrateLegacyCosmetic(connection, "fox_companion", "golden_sparks");
+                    migrateLegacyCosmetic(connection, "cat_companion", "cherry_drift");
+                    migrateLegacyCosmetic(connection, "spirit_fox", "starlight");
+                    connection.commit();
+                } catch (SQLException migrationFailure) {
+                    connection.rollback();
+                    throw migrationFailure;
+                }
             } catch (SQLException exception) {
                 throw new CosmeticPersistenceException("Could not initialize cosmetic tables.", exception);
             }
         }, databaseExecutor);
     }
 
+
+    private static void migrateLegacyCosmetic(Connection connection, String oldId,
+                                               String replacementId) throws SQLException {
+        try (PreparedStatement grant = connection.prepareStatement("""
+                INSERT IGNORE INTO minepolis_cosmetic_owned(player_uuid, cosmetic_id, purchased_at)
+                SELECT player_uuid, ?, purchased_at
+                FROM minepolis_cosmetic_owned WHERE cosmetic_id = ?
+                """)) {
+            grant.setString(1, replacementId);
+            grant.setString(2, oldId);
+            grant.executeUpdate();
+        }
+        try (PreparedStatement equip = connection.prepareStatement(
+                "UPDATE minepolis_cosmetic_equipped SET cosmetic_id = ? WHERE cosmetic_id = ?")) {
+            equip.setString(1, replacementId);
+            equip.setString(2, oldId);
+            equip.executeUpdate();
+        }
+        try (PreparedStatement remove = connection.prepareStatement(
+                "DELETE FROM minepolis_cosmetic_owned WHERE cosmetic_id = ?")) {
+            remove.setString(1, oldId);
+            remove.executeUpdate();
+        }
+    }
 
     /** Debits the wallet and grants ownership in one MySQL transaction. */
     public CompletionStage<PurchaseResult> purchase(UUID playerId, String cosmeticId,
