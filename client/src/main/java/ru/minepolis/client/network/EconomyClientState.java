@@ -35,9 +35,29 @@ public final class EconomyClientState {
     private static List<EconomyMessage.MetroLineEntry> metroLines = List.of();
     private static List<EconomyMessage.MetroStationEntry> metroStations = List.of();
     private static String metroError;
+    private static CosmeticsStatus cosmeticsStatus = CosmeticsStatus.IDLE;
+    private static List<EconomyMessage.CosmeticEntry> cosmetics = List.of();
+    private static List<String> ownedCosmetics = List.of();
+    private static String equippedCosmetic;
+    private static String cosmeticActionCode;
+    private static String cosmeticActionItem;
 
 
     private EconomyClientState() { }
+    public static void setCosmeticsLoading() { cosmeticsStatus = CosmeticsStatus.LOADING; cosmeticActionCode = null; }
+    public static void setCosmetics(EconomyMessage.CosmeticsResponse response) {
+        cosmetics = List.copyOf(response.items()); ownedCosmetics = List.copyOf(response.owned());
+        equippedCosmetic = response.equipped(); cosmeticsStatus = CosmeticsStatus.READY;
+    }
+    public static void setCosmeticsError(String code) { cosmeticsStatus = CosmeticsStatus.ERROR; cosmeticActionCode = code; }
+    public static void setCosmeticAction(String code, String item) { cosmeticActionCode = code; cosmeticActionItem = item; }
+    public static CosmeticsStatus cosmeticsStatus() { return cosmeticsStatus; }
+    public static List<EconomyMessage.CosmeticEntry> cosmetics() { return cosmetics; }
+    public static List<String> ownedCosmetics() { return ownedCosmetics; }
+    public static String equippedCosmetic() { return equippedCosmetic; }
+    public static String cosmeticActionCode() { return cosmeticActionCode; }
+    public static String cosmeticActionItem() { return cosmeticActionItem; }
+    public enum CosmeticsStatus { IDLE, LOADING, READY, ERROR }
     public static void setMetroLoading() { metroStatus = MetroStatus.LOADING; metroError = null; }
     public static void setMetro(EconomyMessage.MetroResponse response) {
         metroLines = List.copyOf(response.lines()); metroStations = List.copyOf(response.stations());
@@ -122,6 +142,8 @@ public final class EconomyClientState {
         bankOperationStatus = BankOperationStatus.IDLE; bankOperationCode = null; bankOperationAmount = null;
         contracts = List.of(); contractsStatus = ContractsStatus.IDLE; contractFilter = 0; contractOperationCode = null;
         metroLines = List.of(); metroStations = List.of(); metroStatus = MetroStatus.IDLE; metroError = null;
+        cosmeticsStatus = CosmeticsStatus.IDLE; cosmetics = List.of(); ownedCosmetics = List.of();
+        equippedCosmetic = null; cosmeticActionCode = null; cosmeticActionItem = null;
     }
 
     public static void setContractsLoading(int filter) {
