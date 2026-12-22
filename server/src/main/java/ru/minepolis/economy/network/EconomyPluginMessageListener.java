@@ -61,7 +61,8 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 && !(decoded instanceof EconomyMessage.RequestCosmetics)
                 && !(decoded instanceof EconomyMessage.RequestCosmeticPurchase)
                 && !(decoded instanceof EconomyMessage.RequestCosmeticEquip)
-                && !(decoded instanceof EconomyMessage.RequestCosmeticUnequip)) return;
+                && !(decoded instanceof EconomyMessage.RequestCosmeticUnequip)
+                && !(decoded instanceof EconomyMessage.RequestCosmeticPlayers)) return;
 
         UUID playerId = player.getUniqueId();
         long now = System.nanoTime();
@@ -83,7 +84,9 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         try { service = plugin.getAccountService(); }
         catch (IllegalStateException exception) { sendError(player, "database_not_ready"); return; }
 
-        if (decoded instanceof EconomyMessage.RequestCosmetics) {
+        if (decoded instanceof EconomyMessage.RequestCosmeticPlayers) {
+            handleCosmeticPlayers(player, false);
+        } else if (decoded instanceof EconomyMessage.RequestCosmetics) {
             handleCosmetics(player);
         } else if (decoded instanceof EconomyMessage.RequestCosmeticPurchase request) {
             handleCosmeticPurchase(player, request.cosmeticId(), service);
@@ -99,6 +102,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                             } else {
                                 sendCosmeticAction(player, "UNEQUIPPED", null);
                                 handleCosmetics(player);
+                                handleCosmeticPlayers(player, true);
                             }
                         }));
             } catch (IllegalStateException exception) { sendError(player, "cosmetics_not_ready"); }
@@ -159,6 +163,27 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
 
 
 
+
+
+    private void handleCosmeticPlayers(Player requester, boolean broadcast) {
+        final CosmeticRepository repository;
+        try { repository = plugin.getCosmeticRepository(); }
+        catch (IllegalStateException exception) { if (!broadcast) sendError(requester, "cosmetics_not_ready"); return; }
+        repository.findAllEquipped().whenComplete((snapshot, error) -> runOnMainThread(() -> {
+            if (error != null || snapshot == null) {
+                if (error != null) plugin.getLogger().log(Level.WARNING, "Could not sync equipped cosmetics.", error);
+                if (!broadcast) sendError(requester, "cosmetics_unavailable");
+                return;
+            }
+            List<EconomyMessage.CosmeticPlayerEntry> entries = snapshot.entrySet().stream()
+                    .map(entry -> new EconomyMessage.CosmeticPlayerEntry(entry.getKey(), entry.getValue()))
+                    .toList();
+            byte[] payload = EconomyProtocol.encode(new EconomyMessage.CosmeticPlayersResponse(entries));
+            if (broadcast) {
+                plugin.getServer().getOnlinePlayers().forEach(player -> sendResponse(player, payload));
+            } else sendResponse(requester, payload);
+        }));
+    }
 
     private void handleCosmetics(Player player) {
         UUID playerId = player.getUniqueId();
@@ -248,6 +273,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                         } else {
                             sendCosmeticAction(player, "EQUIPPED", cosmeticId);
                             handleCosmetics(player);
+                            handleCosmeticPlayers(player, true);
                         }
                     }));
         } catch (IllegalStateException exception) { sendError(player, "cosmetics_not_ready"); }
