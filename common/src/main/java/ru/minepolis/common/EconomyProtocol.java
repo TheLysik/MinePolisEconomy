@@ -43,6 +43,10 @@ public final class EconomyProtocol {
     private static final int COSMETIC_ACTION_RESPONSE = 26;
     private static final int REQUEST_COSMETIC_PLAYERS = 27;
     private static final int COSMETIC_PLAYERS_RESPONSE = 28;
+    private static final int REQUEST_RESTRICTED_OFFERS = 29;
+    private static final int RESTRICTED_OFFERS_RESPONSE = 30;
+    private static final int REQUEST_BUY_RESTRICTED_OFFER = 31;
+    private static final int RESTRICTED_OFFER_PURCHASE_RESPONSE = 32;
 
     private EconomyProtocol() { }
 
@@ -190,6 +194,36 @@ public final class EconomyProtocol {
                         writeString(out, station.name(), 96); out.writeShort(station.x());
                         out.writeShort(station.y()); out.writeShort(station.position());
                     }
+                } else if (message instanceof EconomyMessage.RequestRestrictedOffers) {
+                    out.writeByte(REQUEST_RESTRICTED_OFFERS);
+                } else if (message instanceof EconomyMessage.RestrictedOffersResponse response) {
+                    out.writeByte(RESTRICTED_OFFERS_RESPONSE);
+                    out.writeByte(response.entries().size());
+                    for (EconomyMessage.RestrictedOfferEntry entry : response.entries()) {
+                        writeUuid(out, entry.id());
+                        writeString(out, entry.cosmeticId(), 32);
+                        writeString(out, entry.title(), 48);
+                        writeString(out, entry.description(), 120);
+                        writeString(out, entry.rarity(), 16);
+                        writeString(out, entry.price(), 32);
+                        out.writeInt(entry.totalSupply());
+                        out.writeInt(entry.soldCount());
+                        writeString(out, entry.status(), 16);
+                        out.writeBoolean(entry.ownedSerialNumber() != null);
+                        if (entry.ownedSerialNumber() != null) out.writeInt(entry.ownedSerialNumber());
+                    }
+                } else if (message instanceof EconomyMessage.RequestBuyRestrictedOffer request) {
+                    out.writeByte(REQUEST_BUY_RESTRICTED_OFFER);
+                    writeUuid(out, request.offerId());
+                    writeUuid(out, request.operationId());
+                } else if (message instanceof EconomyMessage.RestrictedOfferPurchaseResponse response) {
+                    out.writeByte(RESTRICTED_OFFER_PURCHASE_RESPONSE);
+                    writeString(out, response.status(), 32);
+                    writeUuid(out, response.offerId());
+                    out.writeBoolean(response.serialNumber() != null);
+                    if (response.serialNumber() != null) out.writeInt(response.serialNumber());
+                    out.writeBoolean(response.balance() != null);
+                    if (response.balance() != null) writeString(out, response.balance().toPlainString(), 32);
                 } else {
                     throw new IllegalArgumentException("Unsupported economy message type.");
                 }
@@ -253,6 +287,36 @@ public final class EconomyProtocol {
                         stations.add(new EconomyMessage.MetroStationEntry(readString(in, 32), readString(in, 32),
                                 readString(in, 96), in.readUnsignedShort(), in.readUnsignedShort(), in.readUnsignedShort()));
                     yield new EconomyMessage.MetroResponse(lines, stations);
+                }
+                case REQUEST_RESTRICTED_OFFERS -> new EconomyMessage.RequestRestrictedOffers();
+                case RESTRICTED_OFFERS_RESPONSE -> {
+                    int count = in.readUnsignedByte();
+                    if (count > 20) throw new IllegalArgumentException("Too many restricted offers.");
+                    ArrayList<EconomyMessage.RestrictedOfferEntry> entries = new ArrayList<>(count);
+                    for (int i = 0; i < count; i++) {
+                        java.util.UUID id = readUuid(in);
+                        String cosmeticId = readString(in, 32);
+                        String title = readString(in, 48);
+                        String description = readString(in, 120);
+                        String rarity = readString(in, 16);
+                        String price = readString(in, 32);
+                        int totalSupply = in.readInt();
+                        int soldCount = in.readInt();
+                        String status = readString(in, 16);
+                        Integer serial = in.readBoolean() ? in.readInt() : null;
+                        entries.add(new EconomyMessage.RestrictedOfferEntry(id, cosmeticId, title,
+                                description, rarity, price, totalSupply, soldCount, status, serial));
+                    }
+                    yield new EconomyMessage.RestrictedOffersResponse(entries);
+                }
+                case REQUEST_BUY_RESTRICTED_OFFER -> new EconomyMessage.RequestBuyRestrictedOffer(
+                        readUuid(in), readUuid(in));
+                case RESTRICTED_OFFER_PURCHASE_RESPONSE -> {
+                    String status = readString(in, 32);
+                    java.util.UUID offerId = readUuid(in);
+                    Integer serial = in.readBoolean() ? in.readInt() : null;
+                    BigDecimal balance = in.readBoolean() ? parseDecimal(readString(in, 32)) : null;
+                    yield new EconomyMessage.RestrictedOfferPurchaseResponse(status, offerId, serial, balance);
                 }
                 case REQUEST_BANK_BALANCE -> new EconomyMessage.RequestBankBalance();
                 case BANK_BALANCE_RESPONSE -> new EconomyMessage.BankBalanceResponse(
