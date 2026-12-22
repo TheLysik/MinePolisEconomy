@@ -1446,15 +1446,27 @@ public final class EconomyScreen extends Screen {
                     }
                     return true;
                 }
+                int previewLeft = shopX + (int) ((shopRight - shopX) * 0.63F);
+                int previewTop = shopY + 30;
+                int previewBottom = top + panelHeight - 16 - 8;
+                int previewRight = shopRight - 8;
+                if (mouseX >= previewLeft && mouseX < previewRight
+                        && mouseY >= previewTop && mouseY < previewBottom) {
+                    previewDragging = true;
+                    lastPreviewMouseX = mouseX;
+                    return true;
+                }
                 List<EconomyMessage.CosmeticEntry> filtered = EconomyClientState.cosmetics().stream()
+                        .filter(item -> activeSection != 8 || EconomyClientState.ownedCosmetics().contains(item.id()))
                         .filter(item -> cosmeticRarityFilter == 0
                                 || item.rarity().equals(rarityName(cosmeticRarityFilter)))
                         .toList();
                 int gridX = shopX + 8;
                 int gridY = shopY + 30;
-                int gapX = 8;
+                int gridRight = previewLeft - 7;
+                int gapX = 7;
                 int gapY = 6;
-                int cardWidth = (shopRight - shopX - 24 - gapX) / 2;
+                int cardWidth = (gridRight - gridX - 8 - gapX) / 2;
                 int cardHeight = 100;
                 int row = (int) ((mouseY - gridY) / (cardHeight + gapY));
                 int column = (int) ((mouseX - gridX) / (cardWidth + gapX));
@@ -1467,7 +1479,7 @@ public final class EconomyScreen extends Screen {
                         selectedCosmeticId = item.id();
                         int cardX = gridX + column * (cardWidth + gapX);
                         int cardY = gridY + row * (cardHeight + gapY);
-                        boolean actionClick = mouseX >= cardX + cardWidth - 78
+                        boolean actionClick = mouseX >= cardX + cardWidth - 70
                                 && mouseY >= cardY + 77 && mouseY < cardY + 96;
                         if (actionClick
                                 && !"PENDING".equals(EconomyClientState.cosmeticActionCode())) {
@@ -1512,6 +1524,13 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if ((activeSection == 7 || activeSection == 8) && previewDragging && button == 0) {
+            float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
+            previewYaw = Math.max(-65.0F, Math.min(65.0F,
+                    previewYaw + (float) (dragX / scale * 0.85D)));
+            lastPreviewMouseX = mouseX;
+            return true;
+        }
         if (activeSection == 5 && metroDragging && button == 0) {
             float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
             metroPanX += (int) Math.round(dragX / scale);
@@ -1523,6 +1542,10 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && previewDragging) {
+            previewDragging = false;
+            return true;
+        }
         if (button == 0 && metroDragging) {
             metroDragging = false;
             return true;
@@ -1542,11 +1565,12 @@ public final class EconomyScreen extends Screen {
             if (uiX >= shopX + 8 && uiX < shopRight - 8
                     && uiY >= shopY + 30 && uiY < shopY + 30 + 2 * 100 + 6) {
                 List<EconomyMessage.CosmeticEntry> filtered = EconomyClientState.cosmetics().stream()
+                        .filter(item -> activeSection != 8 || EconomyClientState.ownedCosmetics().contains(item.id()))
                         .filter(item -> cosmeticRarityFilter == 0
                                 || item.rarity().equals(rarityName(cosmeticRarityFilter)))
                         .toList();
                 int totalRows = (filtered.size() + 1) / 2;
-                cosmeticScroll = Math.max(0, Math.min(Math.max(0, totalRows - 3),
+                cosmeticScroll = Math.max(0, Math.min(Math.max(0, totalRows - 2),
                         cosmeticScroll + (verticalAmount < 0 ? 1 : -1)));
                 return true;
             }
