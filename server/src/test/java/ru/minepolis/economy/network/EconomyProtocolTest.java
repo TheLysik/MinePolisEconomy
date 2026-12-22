@@ -209,7 +209,7 @@ class EconomyProtocolTest {
 
         EconomyMessage.RestrictedOfferEntry entry = new EconomyMessage.RestrictedOfferEntry(
                 offerId, "halo_snow", "Снежный нимб", "Тонкое кольцо белых мерцающих частиц над головой.",
-                "COMMON", "1250.0000", 25, 4, "ACTIVE", null);
+                "COMMON", "1250.0000", 25, 4, "ACTIVE", false, null);
         EconomyMessage.RestrictedOffersResponse catalog =
                 new EconomyMessage.RestrictedOffersResponse(List.of(entry));
         assertEquals(catalog, EconomyProtocol.decode(EconomyProtocol.encode(catalog)));
