@@ -10,6 +10,14 @@ import java.util.UUID;
 public final class EconomyClientNetwork {
     private EconomyClientNetwork() { }
 
+    public static void requestMetro() {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setMetroError("not_connected"); return;
+        }
+        EconomyClientState.setMetroLoading();
+        send(new EconomyMessage.RequestMetro(), 9);
+    }
+
     public static void requestBalance() {
         if (Minecraft.getInstance().getConnection() == null) {
             EconomyClientState.setError("not_connected"); return;
@@ -113,6 +121,7 @@ public final class EconomyClientNetwork {
                 case 5 -> EconomyClientState.setBankOperationError("server_channel_unavailable");
                 case 6 -> EconomyClientState.setContractsError("server_channel_unavailable");
                 case 7, 8 -> EconomyClientState.setContractOperation("server_channel_unavailable");
+                case 9 -> EconomyClientState.setMetroError("server_channel_unavailable");
                 default -> EconomyClientState.setError("server_channel_unavailable");
             }
         }
@@ -127,6 +136,7 @@ public final class EconomyClientNetwork {
             EconomyClientState.setPlayersError();
             EconomyClientState.setTransferError("invalid_server_response");
             EconomyClientState.setContractsError("invalid_server_response");
+            EconomyClientState.setMetroError("invalid_server_response");
             return;
         }
         if (message instanceof EconomyMessage.BalanceResponse response) {
