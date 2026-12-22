@@ -64,24 +64,37 @@ public final class CosmeticClientEffects {
         double z = player.getZ() + Math.sin(angle) * radius;
         switch (id) {
             case "halo_snow", "halo_celestial" -> {
-                double haloAngle = angle * 0.72D;
-                double haloRadius = id.equals("halo_celestial") ? 0.62D : 0.48D;
-                level.addParticle(id.equals("halo_celestial") ? ParticleTypes.END_ROD : ParticleTypes.WAX_ON,
-                        player.getX() + Math.cos(haloAngle) * haloRadius,
-                        player.getY() + 2.15D,
-                        player.getZ() + Math.sin(haloAngle) * haloRadius, 0.0D, 0.005D, 0.0D);
+                if (player.tickCount % 9 == 0) {
+                    double haloRadius = id.equals("halo_celestial") ? 0.62D : 0.48D;
+                    for (int i = 0; i < 8; i++) {
+                        double haloAngle = angle * 0.35D + Math.PI * 2.0D * i / 8.0D;
+                        level.addParticle(id.equals("halo_celestial") ? ParticleTypes.END_ROD : ParticleTypes.WAX_ON,
+                                player.getX() + Math.cos(haloAngle) * haloRadius,
+                                player.getY() + 2.12D + Math.sin(haloAngle) * 0.035D,
+                                player.getZ() + Math.sin(haloAngle) * haloRadius, 0.0D, 0.006D, 0.0D);
+                    }
+                }
             }
             case "cherry_drift", "cherry_blossom", "cherry_leaf" -> {
-                double height = 0.15D + ((player.tickCount * 0.035D) % 1.65D);
-                level.addParticle(ParticleTypes.CHERRY_LEAVES, x, player.getY() + height, z,
-                        -Math.sin(angle) * 0.015D, 0.025D, Math.cos(angle) * 0.015D);
+                for (int i = 0; i < 3; i++) {
+                    double petalAngle = angle + i * (Math.PI * 2.0D / 3.0D);
+                    double height = 0.12D + ((player.tickCount * 0.045D + i * 0.48D) % 1.72D);
+                    level.addParticle(ParticleTypes.CHERRY_LEAVES,
+                            player.getX() + Math.cos(petalAngle) * radius,
+                            player.getY() + height,
+                            player.getZ() + Math.sin(petalAngle) * radius,
+                            -Math.sin(petalAngle) * 0.018D, 0.028D, Math.cos(petalAngle) * 0.018D);
+                }
             }
             case "aura_mint", "moon_orbit" -> {
                 double auraAngle = angle * 1.4D;
-                level.addParticle(id.equals("moon_orbit") ? ParticleTypes.END_ROD : ParticleTypes.ENCHANT,
-                        player.getX() + Math.cos(auraAngle) * 0.72D,
-                        player.getY() + 0.75D + Math.sin(auraAngle * 1.7D) * 0.35D,
-                        player.getZ() + Math.sin(auraAngle) * 0.72D, 0.0D, 0.01D, 0.0D);
+                for (int i = 0; i < 2; i++) {
+                    double orbit = auraAngle + i * Math.PI;
+                    level.addParticle(id.equals("moon_orbit") ? ParticleTypes.END_ROD : ParticleTypes.ENCHANT,
+                            player.getX() + Math.cos(orbit) * 0.72D,
+                            player.getY() + 0.75D + Math.sin(orbit * 1.7D) * 0.35D,
+                            player.getZ() + Math.sin(orbit) * 0.72D, 0.0D, 0.01D, 0.0D);
+                }
             }
             case "starfall" -> level.addParticle(ParticleTypes.FIREWORK,
                     player.getX() + Math.cos(angle) * 0.45D,
