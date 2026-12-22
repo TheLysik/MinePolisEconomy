@@ -937,7 +937,8 @@ public final class EconomyScreen extends Screen {
     private float getLayoutScale() {
         float availableWidth = Math.max(1.0F, width - 32.0F);
         float availableHeight = Math.max(1.0F, height - 32.0F);
-        return Math.max(0.1F, Math.min(1.0F,
+        // Scale both down for 720p and up modestly for high-resolution displays.
+        return Math.max(0.1F, Math.min(1.35F,
                 Math.min(availableWidth / panelWidth, availableHeight / panelHeight)));
     }
 
