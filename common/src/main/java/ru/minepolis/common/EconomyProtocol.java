@@ -13,7 +13,7 @@ import java.util.ArrayList;
 public final class EconomyProtocol {
     public static final String REQUEST_CHANNEL = "minepolis:economy_request";
     public static final String RESPONSE_CHANNEL = "minepolis:economy_response";
-    public static final int MAX_MESSAGE_SIZE = 8192;
+    public static final int MAX_MESSAGE_SIZE = 65_536;
     private static final int PROTOCOL_VERSION = 1;
     private static final int REQUEST_BALANCE = 1;
     private static final int BALANCE_RESPONSE = 2;
@@ -141,12 +141,12 @@ public final class EconomyProtocol {
                     out.writeByte(METRO_RESPONSE);
                     out.writeByte(response.lines().size());
                     for (EconomyMessage.MetroLineEntry line : response.lines()) {
-                        writeString(out, line.id(), 32); writeString(out, line.name(), 192); out.writeInt(line.color());
+                        writeString(out, line.id(), 32); writeString(out, line.name(), 96); out.writeInt(line.color());
                     }
                     out.writeShort(response.stations().size());
                     for (EconomyMessage.MetroStationEntry station : response.stations()) {
                         writeString(out, station.lineId(), 32); writeString(out, station.id(), 32);
-                        writeString(out, station.name(), 192); out.writeShort(station.x());
+                        writeString(out, station.name(), 96); out.writeShort(station.x());
                         out.writeShort(station.y()); out.writeShort(station.position());
                     }
                 } else {
@@ -175,7 +175,7 @@ public final class EconomyProtocol {
                     if (lineCount > 32) throw new IllegalArgumentException("Too many metro lines.");
                     ArrayList<EconomyMessage.MetroLineEntry> lines = new ArrayList<>(lineCount);
                     for (int i = 0; i < lineCount; i++)
-                        lines.add(new EconomyMessage.MetroLineEntry(readString(in, 32), readString(in, 192), in.readInt()));
+                        lines.add(new EconomyMessage.MetroLineEntry(readString(in, 32), readString(in, 96), in.readInt()));
                     int stationCount = in.readUnsignedShort();
                     if (stationCount > 256) throw new IllegalArgumentException("Too many metro stations.");
                     ArrayList<EconomyMessage.MetroStationEntry> stations = new ArrayList<>(stationCount);
