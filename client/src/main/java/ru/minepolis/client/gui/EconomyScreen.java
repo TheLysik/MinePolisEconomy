@@ -96,6 +96,7 @@ public final class EconomyScreen extends Screen {
     private float metroZoom = 1.0F;
     private boolean metroDragging;
     private int cosmeticRarityFilter;
+    private int cosmeticScroll;
     private String selectedCosmeticId;
     private String previewPetId;
     private LivingEntity previewPet;
@@ -110,8 +111,8 @@ public final class EconomyScreen extends Screen {
         openedAt = Util.getMillis();
 
         // Keep one stable design coordinate system; the complete window scales to the available GUI space.
-        panelWidth = 660;
-        panelHeight = 360;
+        panelWidth = 800;
+        panelHeight = 460;
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
 
@@ -643,9 +644,10 @@ public final class EconomyScreen extends Screen {
         int listY = y + 30;
         int listWidth = 188;
         int rowHeight = 32;
-        for (int i = 0; i < Math.min(5, filtered.size()); i++) {
+        cosmeticScroll = Math.max(0, Math.min(cosmeticScroll, Math.max(0, filtered.size() - 6)));
+        for (int i = cosmeticScroll; i < Math.min(cosmeticScroll + 6, filtered.size()); i++) {
             EconomyMessage.CosmeticEntry item = filtered.get(i);
-            int rowY = listY + i * (rowHeight + 3);
+            int rowY = listY + (i - cosmeticScroll) * (rowHeight + 3);
             boolean selected = item.id().equals(selectedCosmeticId);
             int rarity = rarityColor(item.rarity());
             drawBorder(graphics, listX, rowY, listX + listWidth, rowY + rowHeight,
@@ -662,7 +664,7 @@ public final class EconomyScreen extends Screen {
         int previewX = x + 204;
         int previewY = y + 30;
         int previewRight = right - 8;
-        int previewBottom = y + 164;
+        int previewBottom = y + 238;
         EconomyMessage.CosmeticEntry selected = selectedCosmetic();
         int rarity = selected == null ? 0xFF777777 : rarityColor(selected.rarity());
         drawRarityFrame(graphics, previewX, previewY, previewRight, previewBottom, rarity,
@@ -688,13 +690,13 @@ public final class EconomyScreen extends Screen {
                 previewPetId = null;
                 ItemStack model = cosmeticPreviewItem(selected);
                 graphics.pose().pushPose();
-                graphics.pose().translate((previewX + previewRight) / 2.0F, previewY + 91.0F, 80.0F);
+                graphics.pose().translate((previewX + previewRight) / 2.0F, previewY + 130.0F, 80.0F);
                 float rotation = (Util.getMillis() % 8000L) / 8000.0F * 360.0F;
                 graphics.pose().mulPose(Axis.ZP.rotationDegrees(rotation));
                 graphics.pose().scale(2.6F, 2.6F, 1.0F);
                 graphics.renderItem(model, -8, -8);
                 graphics.pose().popPose();
-                drawPreviewOrbit(graphics, (previewX + previewRight) / 2, previewY + 91, rarity);
+                drawPreviewOrbit(graphics, (previewX + previewRight) / 2, previewY + 130, rarity);
             }
             drawCenteredText(graphics, selected.description(),
                     (previewX + previewRight) / 2, previewBottom - 22, MUTED_COLOR);
@@ -703,7 +705,7 @@ public final class EconomyScreen extends Screen {
                     previewY + 70, MUTED_COLOR);
         }
 
-        int actionY = y + 174;
+        int actionY = y + 248;
         boolean owned = selected != null && EconomyClientState.ownedCosmetics().contains(selected.id());
         boolean equipped = selected != null && selected.id().equals(EconomyClientState.equippedCosmetic());
         boolean pending = "PENDING".equals(EconomyClientState.cosmeticActionCode());
@@ -998,7 +1000,7 @@ public final class EconomyScreen extends Screen {
         float availableWidth = Math.max(1.0F, width - 32.0F);
         float availableHeight = Math.max(1.0F, height - 32.0F);
         return Math.max(0.1F, Math.min(1.0F,
-                Math.min(availableWidth / 660.0F, availableHeight / 360.0F)));
+                Math.min(availableWidth / panelWidth, availableHeight / panelHeight)));
     }
 
     private void drawHeaderControl(GuiGraphics graphics, int mouseX, int mouseY,
@@ -1384,6 +1386,7 @@ public final class EconomyScreen extends Screen {
                     int relative = (int) ((mouseX - (shopX + 8)) / (tabWidth + 3));
                     if (relative >= 0 && relative < 5) {
                         cosmeticRarityFilter = relative;
+                        cosmeticScroll = 0;
                         selectedCosmeticId = null;
                     }
                     return true;
@@ -1391,16 +1394,17 @@ public final class EconomyScreen extends Screen {
                 List<EconomyMessage.CosmeticEntry> filtered = EconomyClientState.cosmetics().stream()
                         .filter(item -> cosmeticRarityFilter == 0 || item.rarity().equals(rarityName(cosmeticRarityFilter)))
                         .toList();
-                if (mouseY >= shopY + 30 && mouseY < shopY + 30 + 5 * 35
+                if (mouseY >= shopY + 30 && mouseY < shopY + 30 + 6 * 35
                         && mouseX >= shopX + 8 && mouseX < shopX + 196) {
                     int row = (int) ((mouseY - (shopY + 30)) / 35);
-                    if (row >= 0 && row < filtered.size() && row < 5) selectedCosmeticId = filtered.get(row).id();
+                    int index = cosmeticScroll + row;
+                    if (row >= 0 && row < 6 && index < filtered.size()) selectedCosmeticId = filtered.get(index).id();
                     return true;
                 }
                 EconomyMessage.CosmeticEntry selected = selectedCosmetic();
                 int previewX = shopX + 204;
                 int previewRight = shopRight - 8;
-                int actionY = shopY + 174;
+                int actionY = shopY + 248;
                 int buttonWidth = (previewRight - previewX - 8) / 2;
                 if (selected != null && mouseY >= actionY && mouseY < actionY + 24
                         && mouseX >= previewX && mouseX < previewX + buttonWidth
@@ -1465,6 +1469,22 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (activeSection == 7) {
+            float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
+            double uiX = width / 2.0 + (mouseX - width / 2.0) / scale;
+            double uiY = height / 2.0 + (mouseY - height / 2.0) / scale;
+            int shopX = left + SIDEBAR_WIDTH + 18;
+            int shopY = top + 65 + 46;
+            if (uiX >= shopX + 8 && uiX < shopX + 196
+                    && uiY >= shopY + 30 && uiY < shopY + 30 + 6 * 35) {
+                List<EconomyMessage.CosmeticEntry> filtered = EconomyClientState.cosmetics().stream()
+                        .filter(item -> cosmeticRarityFilter == 0 || item.rarity().equals(rarityName(cosmeticRarityFilter)))
+                        .toList();
+                cosmeticScroll = Math.max(0, Math.min(Math.max(0, filtered.size() - 6),
+                        cosmeticScroll + (verticalAmount < 0 ? 1 : -1)));
+                return true;
+            }
+        }
         if (activeSection == 5) {
             float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
             double uiX = width / 2.0 + (mouseX - width / 2.0) / scale;
