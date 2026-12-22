@@ -222,7 +222,6 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                         if (result.account() != null && "SUCCESS".equals(result.status())) {
                             publishBalance(result.account());
                             handleCosmetics(player);
-                            handleCosmeticPlayers(player, true);
                         }
                         handleRestrictedOffersList(player);
                     }));
