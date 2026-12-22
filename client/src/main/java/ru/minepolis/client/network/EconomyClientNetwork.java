@@ -10,6 +10,11 @@ import java.util.UUID;
 public final class EconomyClientNetwork {
     private EconomyClientNetwork() { }
 
+    public static void requestCosmeticPlayers() {
+        if (Minecraft.getInstance().getConnection() == null) return;
+        send(new EconomyMessage.RequestCosmeticPlayers(), 14);
+    }
+
     public static void requestCosmetics() {
         if (Minecraft.getInstance().getConnection() == null) {
             EconomyClientState.setCosmeticsError("not_connected"); return;
@@ -167,7 +172,9 @@ public final class EconomyClientNetwork {
             EconomyClientState.setCosmeticsError("invalid_server_response");
             return;
         }
-        if (message instanceof EconomyMessage.CosmeticsResponse response) {
+        if (message instanceof EconomyMessage.CosmeticPlayersResponse response) {
+            EconomyClientState.setEquippedPlayers(response);
+        } else if (message instanceof EconomyMessage.CosmeticsResponse response) {
             EconomyClientState.setCosmetics(response);
         } else if (message instanceof EconomyMessage.CosmeticActionResponse response) {
             EconomyClientState.setCosmeticAction(response.status(), response.cosmeticId());
