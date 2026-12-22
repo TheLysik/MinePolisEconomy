@@ -209,6 +209,7 @@ public final class EconomyProtocol {
                         out.writeInt(entry.totalSupply());
                         out.writeInt(entry.soldCount());
                         writeString(out, entry.status(), 16);
+                        out.writeBoolean(entry.cosmeticOwned());
                         out.writeBoolean(entry.ownedSerialNumber() != null);
                         if (entry.ownedSerialNumber() != null) out.writeInt(entry.ownedSerialNumber());
                     }
@@ -303,9 +304,10 @@ public final class EconomyProtocol {
                         int totalSupply = in.readInt();
                         int soldCount = in.readInt();
                         String status = readString(in, 16);
+                        boolean cosmeticOwned = in.readBoolean();
                         Integer serial = in.readBoolean() ? in.readInt() : null;
                         entries.add(new EconomyMessage.RestrictedOfferEntry(id, cosmeticId, title,
-                                description, rarity, price, totalSupply, soldCount, status, serial));
+                                description, rarity, price, totalSupply, soldCount, status, cosmeticOwned, serial));
                     }
                     yield new EconomyMessage.RestrictedOffersResponse(entries);
                 }
