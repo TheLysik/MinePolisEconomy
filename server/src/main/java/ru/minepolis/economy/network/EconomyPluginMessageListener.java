@@ -219,49 +219,27 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         try { repository = plugin.getCosmeticRepository(); }
         catch (IllegalStateException exception) { sendError(player, "cosmetics_not_ready"); return; }
 
-        repository.findOwned(playerId).thenAccept(owned -> {
-            if (owned.contains(cosmeticId)) {
-                sendCosmeticAction(player, "ALREADY_OWNED", cosmeticId);
-                handleCosmetics(player);
-                return;
-            }
-            service.withdraw(playerId, BigDecimal.valueOf(item.price()), playerId,
-                    "Покупка косметики: " + item.name()).whenComplete((withdrawal, withdrawError) -> {
-                if (withdrawError != null || withdrawal == null || !withdrawal.successful()) {
-                    runOnMainThread(() -> sendCosmeticAction(player,
-                            withdrawal != null && withdrawal.status().name().equals("INSUFFICIENT_FUNDS")
-                                    ? "INSUFFICIENT_FUNDS" : "PURCHASE_FAILED", cosmeticId));
-                    return;
-                }
-                repository.grantIfAbsent(playerId, cosmeticId).whenComplete((granted, grantError) -> {
-                    if (grantError != null || !Boolean.TRUE.equals(granted)) {
-                        service.deposit(playerId, BigDecimal.valueOf(item.price()), playerId,
-                                "Возврат за неуспешную покупку косметики").whenComplete((refund, refundError) ->
-                                runOnMainThread(() -> {
-                                    if (grantError != null)
-                                        plugin.getLogger().log(Level.SEVERE, "Cosmetic grant failed; refund was attempted.", grantError);
-                                    if (refundError != null || refund == null || !refund.successful()) {
-                                        plugin.getLogger().log(Level.SEVERE, "CRITICAL: cosmetic purchase refund failed for " + playerId,
-                                                refundError);
-                                        sendCosmeticAction(player, "REFUND_FAILED", cosmeticId);
-                                    } else {
-                                        sendCosmeticAction(player, grantError == null ? "ALREADY_OWNED" : "PURCHASE_FAILED", cosmeticId);
-                                    }
-                                    handleCosmetics(player);
-                                }));
+        service.getOrCreateAccount(playerId)
+                .thenCompose(ignored -> repository.purchase(playerId, cosmeticId,
+                        BigDecimal.valueOf(item.price()), "Покупка косметики: " + item.name()))
+                .whenComplete((result, error) -> runOnMainThread(() -> {
+                    if (error != null || result == null) {
+                        if (error != null) plugin.getLogger().log(Level.WARNING,
+                                "Atomic cosmetic purchase failed for " + playerId, error);
+                        sendCosmeticAction(player, "PURCHASE_FAILED", cosmeticId);
                         return;
                     }
-                    runOnMainThread(() -> {
-                        sendCosmeticAction(player, "PURCHASED", cosmeticId);
-                        handleCosmetics(player);
-                    });
-                });
-            });
-        }).exceptionally(error -> {
-            plugin.getLogger().log(Level.WARNING, "Cosmetic purchase lookup failed for " + playerId, error);
-            sendCosmeticAction(player, "PURCHASE_FAILED", cosmeticId);
-            return null;
-        });
+                    switch (result.status()) {
+                        case SUCCESS -> {
+                            pluginMessageListener.publishBalance(result.account());
+                            sendCosmeticAction(player, "PURCHASED", cosmeticId);
+                        }
+                        case ALREADY_OWNED -> sendCosmeticAction(player, "ALREADY_OWNED", cosmeticId);
+                        case INSUFFICIENT_FUNDS -> sendCosmeticAction(player, "INSUFFICIENT_FUNDS", cosmeticId);
+                        case ACCOUNT_NOT_FOUND -> sendCosmeticAction(player, "PURCHASE_FAILED", cosmeticId);
+                    }
+                    handleCosmetics(player);
+                }));
     }
 
     private void handleCosmeticEquip(Player player, String cosmeticId) {
