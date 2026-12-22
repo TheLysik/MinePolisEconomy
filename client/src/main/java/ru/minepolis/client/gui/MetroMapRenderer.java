@@ -83,6 +83,7 @@ final class MetroMapRenderer {
         }
 
         for (EconomyMessage.MetroStationEntry station : uniqueStations.values()) {
+            if ("center".equals(station.id())) continue;
             float sx = mapX(station.x(), cx, unit);
             float sy = mapY(station.y(), cy, unit);
             if (sx < left - 20 || sx > right + 20 || sy < top - 20 || sy > bottom + 20) continue;
@@ -97,6 +98,17 @@ final class MetroMapRenderer {
             int labelY = Math.max(top + 5, Math.min(bottom - 12, Math.round(sy) - 5));
             g.drawString(font, station.name(), labelX, labelY, LABEL, true);
         }
+
+        // Permanent interchange hub: always exactly at the map origin (500, 300).
+        int centerX = Math.round(cx);
+        int centerY = Math.round(cy);
+        circle(g, centerX, centerY, 16, 0xFFFFFFFF);
+        circle(g, centerX, centerY, 13, 0xFF090D14);
+        circle(g, centerX, centerY, 9, 0xFFFFD166);
+        circle(g, centerX, centerY, 5, 0xFFFFFFFF);
+        circle(g, centerX, centerY, 2, 0xFF090D14);
+        String centerLabel = "ЦЕНТР";
+        g.drawString(font, centerLabel, centerX - font.width(centerLabel) / 2, centerY + 19, 0xFFFFD166, true);
     }
 
     private static float mapX(int x, float center, float unit) { return center + (x - 500) * unit; }
