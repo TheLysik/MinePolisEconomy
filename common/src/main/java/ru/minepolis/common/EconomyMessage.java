@@ -298,7 +298,7 @@ public sealed interface EconomyMessage permits
 
     record RestrictedOfferEntry(UUID id, String cosmeticId, String title, String description,
                                  String rarity, String price, int totalSupply, int soldCount,
-                                 String status, Integer ownedSerialNumber) {
+                                 String status, boolean cosmeticOwned, Integer ownedSerialNumber) {
         public RestrictedOfferEntry {
             Objects.requireNonNull(id, "id");
             requireText(cosmeticId, 32, "cosmetic id");
