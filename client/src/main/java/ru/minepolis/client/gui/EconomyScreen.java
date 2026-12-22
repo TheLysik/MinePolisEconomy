@@ -39,7 +39,7 @@ public final class EconomyScreen extends Screen {
         private static final int BORDER_COLOR = 0xFFFFFFFF;
     private static final int[] SECTION_COLORS = {
             0xFF65D6A0, 0xFF73B7FF, 0xFFFFC96B, 0xFFB99AFF, 0xFF65D6A0,
-            0xFFEE91C5, 0xFF73B7FF, 0xFFFFC96B, 0xFFB99AFF
+            0xFFFFC96B, 0xFFB99AFF
     };
     private static final int SIDEBAR_WIDTH = 164;
     private static final int NAV_ROW_HEIGHT = 27;
@@ -56,8 +56,6 @@ public final class EconomyScreen extends Screen {
             new Section("Банк", "Перемещайте Арконы между кошельком и банковским счётом.", "ФИНАНСЫ"),
             new Section("Контракты", "Задания игроков и получение наград.", "ГОРОД"),
             new Section("Недвижимость", "Ваша недвижимость и доход от неё.", "ГОРОД"),
-            new Section("Магазин аксессуаров", "Покупка и экипировка аксессуаров.", "КОЛЛЕКЦИЯ"),
-            new Section("Моя коллекция", "Собранные и приобретённые предметы.", "КОЛЛЕКЦИЯ"),
             new Section("Схема метро", "Линии, станции и маршруты MinePolis.", "ГОРОД"),
             new Section("История операций", "Все поступления и расходы по счёту.", "ФИНАНСЫ")
     );
@@ -152,7 +150,7 @@ public final class EconomyScreen extends Screen {
 
         if (activeSection == 0) {
             renderBalanceOverview(graphics, contentX, contentY + 46, contentRight, uiMouseX, uiMouseY);
-        } else if (activeSection == 8) {
+        } else if (activeSection == 6) {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 1) {
             renderTransfers(graphics, contentX, contentY + 46, contentRight, bottom);
@@ -241,7 +239,7 @@ public final class EconomyScreen extends Screen {
         int cardWidth = (right - x - gap * 2) / 3;
         String[] titles = {"ПЕРЕВОДЫ", "БАНК", "ИСТОРИЯ"};
         String[] descriptions = {"Отправить Арконы", "Ваш банковский счёт", "Все операции"};
-        int[] colors = {SECTION_COLORS[1], SECTION_COLORS[2], SECTION_COLORS[8]};
+        int[] colors = {SECTION_COLORS[1], SECTION_COLORS[2], SECTION_COLORS[6]};
         for (int i = 0; i < 3; i++) {
             int cardX = x + i * (cardWidth + gap);
             boolean hovered = mouseX >= cardX && mouseX < cardX + cardWidth
@@ -826,7 +824,7 @@ public final class EconomyScreen extends Screen {
             int right = left + panelWidth;
             if (mouseY >= top + 9 && mouseY < top + 33) {
                 if (mouseX >= right - 66 && mouseX < right - 42) {
-                    if (activeSection == 8) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
+                    if (activeSection == 6) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
@@ -850,7 +848,7 @@ public final class EconomyScreen extends Screen {
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
                     if (activeSection == 2 && index != 2) bankAmountFocused = false;
                     activeSection = index;
-                    if (activeSection == 8) EconomyClientNetwork.requestHistory(0);
+                    if (activeSection == 6) EconomyClientNetwork.requestHistory(0);
                     if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
                     if (activeSection == 2) {
                         bankAmount = "";
@@ -1065,7 +1063,7 @@ public final class EconomyScreen extends Screen {
                 return true;
             }
 
-            if (activeSection == 8) {
+            if (activeSection == 6) {
                 int historyX = left + SIDEBAR_WIDTH + 18;
                 int historyRight = right - 18;
                 int controlsY = top + panelHeight - 38 - 22;
