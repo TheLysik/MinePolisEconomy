@@ -55,7 +55,7 @@ public final class EconomyScreen extends Screen {
             new Section("Переводы", "Перевод Арконов другим игрокам.", "ФИНАНСЫ"),
             new Section("Банк", "Перемещайте Арконы между кошельком и банковским счётом.", "ФИНАНСЫ"),
             new Section("Контракты", "Задания игроков и получение наград.", "ГОРОД"),
-            new Section("Недвижимость", "Ваша недвижимость и доход от неё.", "ГОРОД"),
+            new Section("Недвижимость (Скоро)", "Раздел недвижимости готовится к запуску.", "ГОРОД"),
             new Section("Магазин аксессуаров", "Покупка и экипировка аксессуаров.", "КОЛЛЕКЦИЯ"),
             new Section("Моя коллекция", "Собранные и приобретённые предметы.", "КОЛЛЕКЦИЯ"),
             new Section("Схема метро", "Линии, станции и маршруты MinePolis.", "ГОРОД"),
@@ -135,12 +135,26 @@ public final class EconomyScreen extends Screen {
                 bottom - 24, CORNER_RADIUS - 1, SIDEBAR_COLOR);
         graphics.fill(left + SIDEBAR_WIDTH, top + 44,
                 left + SIDEBAR_WIDTH + 1, bottom - 30, 0xFFFFFFFF);
+        graphics.drawString(font, "© MP · MinePolis · 2026/1.0",
+                left + 13, bottom - 16, 0xFF777777);
         drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 66, top + 9, "↻", true);
         drawHeaderControl(graphics, uiMouseX, uiMouseY, right - 36, top + 9, "×", false);
 
         graphics.drawString(font, Component.literal("MINEPOLIS").withStyle(Style.EMPTY.withBold(true)),
                 left + 16, top + 8, TEXT_COLOR);
         graphics.drawString(font, "ГОРОДСКАЯ СИСТЕМА", left + 16, top + 26, ACCENT_COLOR);
+
+        // Compact player identity block. The close/refresh controls keep their
+        // original positions and the nickname is clipped to the free header area.
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null) {
+            String playerName = font.plainSubstrByWidth(
+                    minecraft.player.getName().getString(), 104);
+            int identityX = right - 178;
+            graphics.drawString(font, playerName, identityX, top + 8, TEXT_COLOR);
+            graphics.fill(identityX, top + 27, identityX + 5, top + 32, 0xFF65D6A0);
+            graphics.drawString(font, "В сети", identityX + 9, top + 26, 0xFF65D6A0);
+        }
 
         renderNavigation(graphics, uiMouseX, uiMouseY);
 
@@ -559,18 +573,66 @@ public final class EconomyScreen extends Screen {
 
     private void renderSectionPlaceholder(
             GuiGraphics graphics, int x, int y, int right, int bottom) {
-        int cardBottom = Math.min(y + 104, bottom - 38);
+        int cardBottom = Math.min(y + 142, bottom - 30);
         graphics.fill(x, y, right, cardBottom, 0xFF050505);
         drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
-        graphics.drawString(font, "СКОРО",
-                x + 14, y + 18, ACCENT_COLOR);
-        graphics.drawString(font, "Этот раздел готовится к запуску.",
-                x + 14, y + 42, TEXT_COLOR);
 
         if (activeSection == 7) {
-            graphics.drawString(font, "СХЕМА МЕТРО",
-                    x + 14, y + 78, TEXT_COLOR);
+            graphics.drawString(font, "СХЕМА МЕТРО", x + 14, y + 15, ACCENT_COLOR);
+            graphics.drawString(font, "Карта линий и станций MinePolis.",
+                    x + 14, y + 35, TEXT_COLOR);
+            graphics.fill(x + 14, y + 57, right - 14, y + 58, 0xFF343434);
+            graphics.drawString(font, "Перетаскивайте карту мышью,",
+                    x + 14, y + 72, MUTED_COLOR);
+            graphics.drawString(font, "колесо — масштаб.",
+                    x + 14, y + 86, MUTED_COLOR);
+            graphics.drawString(font, "Схема появится после подключения данных метро.",
+                    x + 14, y + 113, 0xFF777777);
+            return;
         }
+
+        if (activeSection == 4) {
+            graphics.drawString(font, "НЕДВИЖИМОСТЬ", x + 14, y + 18, ACCENT_COLOR);
+            graphics.drawString(font, "РАЗДЕЛ СКОРО ОТКРОЕТСЯ", x + 14, y + 43, TEXT_COLOR);
+            graphics.drawString(font, "Покупка, владение и доход от объектов города.",
+                    x + 14, y + 66, MUTED_COLOR);
+            return;
+        }
+
+        if (activeSection == 5) {
+            graphics.drawString(font, "МАГАЗИН АКСЕССУАРОВ", x + 14, y + 15, ACCENT_COLOR);
+            graphics.drawString(font, "Косметика для персонажа MinePolis.",
+                    x + 14, y + 34, TEXT_COLOR);
+            int chipY = y + 59;
+            String[] rarity = {"ОБЫЧНЫЙ", "РЕДКИЙ", "ЭПИЧЕСКИЙ", "ЛЕГЕНДАРНЫЙ"};
+            int[] colors = {0xFFB7B7B7, 0xFF55B978, 0xFF9B79E8, 0xFFFFB84D};
+            int chipX = x + 14;
+            for (int i = 0; i < rarity.length; i++) {
+                int chipWidth = font.width(rarity[i]) + 14;
+                drawBorder(graphics, chipX, chipY, chipX + chipWidth, chipY + 19, colors[i]);
+                graphics.drawCenteredString(font, rarity[i], chipX + chipWidth / 2,
+                        chipY + 6, colors[i]);
+                chipX += chipWidth + 6;
+            }
+            graphics.drawString(font, "Каталог аксессуаров загружается с сервера.",
+                    x + 14, y + 94, MUTED_COLOR);
+            graphics.drawString(font, "Карточки, цены и описания появятся после подключения каталога.",
+                    x + 14, y + 111, 0xFF777777);
+            return;
+        }
+
+        if (activeSection == 6) {
+            graphics.drawString(font, "МОЯ КОЛЛЕКЦИЯ", x + 14, y + 18, ACCENT_COLOR);
+            graphics.drawString(font, "Здесь будут собраны купленные аксессуары.",
+                    x + 14, y + 43, TEXT_COLOR);
+            graphics.drawString(font, "Пока коллекция пуста или ещё не подключена.",
+                    x + 14, y + 66, MUTED_COLOR);
+            return;
+        }
+
+        graphics.drawString(font, "СКОРО", x + 14, y + 18, ACCENT_COLOR);
+        graphics.drawString(font, "Этот раздел готовится к запуску.",
+                x + 14, y + 42, TEXT_COLOR);
     }
 
 
