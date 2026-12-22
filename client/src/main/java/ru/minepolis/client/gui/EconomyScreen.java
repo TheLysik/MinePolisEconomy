@@ -1056,7 +1056,6 @@ public final class EconomyScreen extends Screen {
                 if (mouseX >= right - 66 && mouseX < right - 42) {
                     if (activeSection == 5) EconomyClientNetwork.requestMetro();
                     else if (activeSection == 6) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
-                    else if (activeSection == 7) EconomyClientNetwork.requestCosmetics();
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
@@ -1088,7 +1087,221 @@ public final class EconomyScreen extends Screen {
                     activeSection = index;
                     if (activeSection == 5) EconomyClientNetwork.requestMetro();
                     if (activeSection == 6) EconomyClientNetwork.requestHistory(0);
-                    if (activeSection == 7) {
+                    if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
+                    if (activeSection == 2) {
+                        bankAmount = "";
+                        bankAmountFocused = false;
+                        EconomyClientNetwork.requestBankBalance();
+                    }
+                    if (activeSection == 1) {
+                        EconomyClientNetwork.requestPlayers();
+                        selectedPlayerIndex = -1;
+                        playerScroll = 0;
+                        transferConfirm = false;
+                        transferAmountFocused = false;
+                    }
+                    if (activeSection != 3) contractInputFocus = -1;
+                    if (activeSection == 0) {
+                        transferAmountFocused = false;
+                        bankAmountFocused = false;
+                    }
+                    return true;
+                }
+            }
+
+            if (activeSection == 0) {
+                int overviewX = left + SIDEBAR_WIDTH + 18;
+                int overviewY = top + 65 + 46;
+                int shortcutY = overviewY + 116;
+                int shortcutBottom = overviewY + 190;
+                int shortcutGap = 9;
+                int shortcutWidth = (right - 18 - overviewX - shortcutGap * 2) / 3;
+                if (mouseY >= shortcutY && mouseY < shortcutBottom) {
+                    for (int i = 0; i < 3; i++) {
+                        int cardX = overviewX + i * (shortcutWidth + shortcutGap);
+                        if (mouseX >= cardX && mouseX < cardX + shortcutWidth) {
+                            activeSection = switch (i) {
+                                case 0 -> 1;
+                                case 1 -> 2;
+                                default -> 6;
+                            };
+                            if (activeSection == 1) {
+                                EconomyClientNetwork.requestPlayers();
+                                selectedPlayerIndex = -1;
+                                playerScroll = 0;
+                                transferConfirm = false;
+                            } else if (activeSection == 2) {
+                                EconomyClientNetwork.requestBankBalance();
+                            } else {
+                                EconomyClientNetwork.requestHistory(0);
+                            }
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            if (activeSection == 2) {
+                int bankX = left + SIDEBAR_WIDTH + 18;
+                int bankY = top + 65 + 46;
+                int bankRight = right - 18;
+                int operationTop = bankY + 90;
+                int inputTop = operationTop + 49;
+                if (mouseX >= bankX + 12 && mouseX < bankRight - 12
+                        && mouseY >= inputTop && mouseY < inputTop + 27) {
+                    bankAmountFocused = true;
+                    return true;
+                }
+                bankAmountFocused = false;
+                int buttonTop = operationTop + 84;
+                int buttonMiddle = (bankX + bankRight) / 2;
+                boolean pending = EconomyClientState.bankOperationStatus()
+                        == EconomyClientState.BankOperationStatus.PENDING;
+                if (!pending && validBankAmount()
+                        && mouseY >= buttonTop && mouseY < buttonTop + 25) {
+                    if (mouseX >= bankX + 12 && mouseX < buttonMiddle - 5) {
+                        EconomyClientNetwork.bankOperation(true, bankAmount);
+                        return true;
+                    }
+                    if (mouseX >= buttonMiddle + 5 && mouseX < bankRight - 12) {
+                        EconomyClientNetwork.bankOperation(false, bankAmount);
+                        return true;
+                    }
+                }
+                return true;
+            }
+
+            if (activeSection == 1) {
+                int tx = left + SIDEBAR_WIDTH + 18;
+                int ty = top + 65 + 46;
+                int listLeft = tx + 10;
+                int listRight = tx + 174;
+                int listTop = ty + 31;
+                List<EconomyMessage.PlayerEntry> players = EconomyClientState.onlinePlayers();
+                if (mouseX >= listLeft && mouseX < listRight
+                        && mouseY >= listTop + 15 && mouseY < listTop + 144) {
+                    int row = (int) ((mouseY - (listTop + 15)) / 21);
+                    int index = playerScroll + row;
+                    if (index >= 0 && index < players.size() && row < 6) {
+                        selectedPlayerIndex = index;
+                        transferConfirm = false;
+                        EconomyClientState.resetTransfer();
+                        return true;
+                    }
+                }
+                if (mouseY >= ty + 168 && mouseY < ty + 194 && mouseX >= listRight - 42
+                        && mouseX < listRight) {
+                    if (mouseX < listRight - 20) playerScroll = Math.max(0, playerScroll - 1);
+                    else playerScroll = Math.min(Math.max(0, players.size() - 6), playerScroll + 1);
+                    return true;
+                }
+                int formX = tx + 190;
+                int inputTop = ty + 92;
+                if (mouseX >= formX && mouseX < right - 28
+                        && mouseY >= inputTop && mouseY < inputTop + 27) {
+                    transferAmountFocused = true;
+                    return true;
+                }
+                transferAmountFocused = false;
+                int actionTop = ty + 132;
+                if (transferConfirm && mouseY >= actionTop + 29 && mouseY < actionTop + 50) {
+                    if (mouseX >= formX && mouseX < formX + 118
+                            && selectedPlayerIndex >= 0 && selectedPlayerIndex < players.size()
+                            && validTransferAmount()) {
+                        EconomyClientNetwork.transfer(players.get(selectedPlayerIndex).playerId(), transferAmount);
+                        transferConfirm = false;
+                        return true;
+                    }
+                    if (mouseX >= formX + 126 && mouseX < formX + 205) {
+                        transferConfirm = false;
+                        return true;
+                    }
+                } else if (!transferConfirm && mouseY >= actionTop + 8 && mouseY < actionTop + 34
+                        && mouseX >= formX && mouseX < formX + 205
+                        && selectedPlayerIndex >= 0 && selectedPlayerIndex < players.size()
+                        && validTransferAmount()) {
+                    transferConfirm = true;
+                    return true;
+                }
+            }
+
+
+            if (activeSection == 3) {
+                int contractX = left + SIDEBAR_WIDTH + 18;
+                int contractY = top + 65 + 46;
+                int contractRight = right - 18;
+                if (contractCreateMode) {
+                    if (mouseX >= contractX + 8 && mouseX < contractRight - 8
+                            && mouseY >= contractY + 40 && mouseY < contractY + 63) {
+                        contractInputFocus = 0; return true;
+                    }
+                    if (mouseX >= contractX + 8 && mouseX < contractRight - 8
+                            && mouseY >= contractY + 75 && mouseY < contractY + 111) {
+                        contractInputFocus = 1; return true;
+                    }
+                    if (mouseX >= contractX + 8 && mouseX < contractX + 168
+                            && mouseY >= contractY + 124 && mouseY < contractY + 147) {
+                        contractInputFocus = 2; return true;
+                    }
+                    if (mouseY >= contractY + 166 && mouseY < contractY + 191) {
+                        if (mouseX >= contractX + 8 && mouseX < contractX + 140) {
+                            if (!contractTitle.isBlank() && !contractDescription.isBlank()
+                                    && !contractReward.isBlank()) {
+                                try {
+                                    if (new BigDecimal(contractReward).signum() > 0) {
+                                        contractFilter = 1;
+                                        contractCreateMode = false;
+                                        contractInputFocus = -1;
+                                        EconomyClientState.setContractsLoading(1);
+                                        EconomyClientNetwork.createContract(contractTitle, contractDescription, contractReward);
+                                    }
+                                } catch (NumberFormatException ignored) { }
+                            }
+                            return true;
+                        }
+                        if (mouseX >= contractX + 150 && mouseX < contractX + 240) {
+                            contractCreateMode = false; contractInputFocus = -1; return true;
+                        }
+                    }
+                    return true;
+                }
+
+                if (mouseY >= contractY + 1 && mouseY < contractY + 23) {
+                    if (mouseX >= contractX + 4 && mouseX < contractX + 92) contractFilter = 0;
+                    else if (mouseX >= contractX + 100 && mouseX < contractX + 212) contractFilter = 1;
+                    else if (mouseX >= contractX + 220 && mouseX < contractX + 320) contractFilter = 2;
+                    else if (mouseX >= contractRight - 112 && mouseX < contractRight - 8) {
+                        contractCreateMode = true;
+                        contractTitle = ""; contractDescription = ""; contractReward = "";
+                        contractInputFocus = 0;
+                        EconomyClientState.setContractOperation(null);
+                        return true;
+                    } else return true;
+                    EconomyClientNetwork.requestContracts(contractFilter);
+                    return true;
+                }
+
+                List<EconomyMessage.ContractEntry> contracts = EconomyClientState.contracts();
+                for (int i = 0; i < contracts.size() && i < 3; i++) {
+                    int cardY = contractY + 31 + i * 62;
+                    if (mouseY >= cardY + 29 && mouseY < cardY + 50
+                            && mouseX >= contractRight - 112 && mouseX < contractRight - 14) {
+                        EconomyMessage.ContractEntry contract = contracts.get(i);
+                        String action = switch (contractFilter) {
+                            case 0 -> "ACCEPT";
+                            case 1 -> "OPEN".equals(contract.status()) ? "CANCEL"
+                                    : "SUBMITTED".equals(contract.status()) ? "COMPLETE" : "";
+                            case 2 -> "ACCEPTED".equals(contract.status()) ? "SUBMIT" : "";
+                            default -> "";
+                        };
+                        if (!action.isEmpty()) EconomyClientNetwork.contractAction(contract.id(), action);
+                        return true;
+                    }
+                }
+                return true;
+            }
+
+            if (activeSection == 7) {
                 int shopX = left + SIDEBAR_WIDTH + 18;
                 int shopY = top + 65 + 46;
                 int shopRight = right - 18;
@@ -1104,7 +1317,6 @@ public final class EconomyScreen extends Screen {
                     }
                     return true;
                 }
-
                 List<EconomyMessage.CosmeticEntry> filtered = EconomyClientState.cosmetics().stream()
                         .filter(item -> cosmeticRarityFilter == 0
                                 || item.rarity().equals(rarityName(cosmeticRarityFilter)))
