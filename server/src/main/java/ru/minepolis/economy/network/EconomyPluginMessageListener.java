@@ -231,7 +231,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                     }
                     switch (result.status()) {
                         case SUCCESS -> {
-                            pluginMessageListener.publishBalance(result.account());
+                            publishBalance(result.account());
                             sendCosmeticAction(player, "PURCHASED", cosmeticId);
                         }
                         case ALREADY_OWNED -> sendCosmeticAction(player, "ALREADY_OWNED", cosmeticId);
