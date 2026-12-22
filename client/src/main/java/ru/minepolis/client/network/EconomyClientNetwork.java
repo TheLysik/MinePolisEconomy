@@ -19,6 +19,7 @@ public final class EconomyClientNetwork {
         if (Minecraft.getInstance().getConnection() == null) {
             EconomyClientState.setCosmeticsError("not_connected"); return;
         }
+        requestCosmeticPlayers();
         EconomyClientState.setCosmeticsLoading();
         send(new EconomyMessage.RequestCosmetics(), 10);
     }
@@ -210,6 +211,8 @@ public final class EconomyClientNetwork {
                 EconomyClientState.setBankOperationError(response.code());
             else if (EconomyClientState.transferStatus() == EconomyClientState.TransferStatus.PENDING)
                 EconomyClientState.setTransferError(response.code());
+            else if (EconomyClientState.cosmeticsStatus() == EconomyClientState.CosmeticsStatus.LOADING)
+                EconomyClientState.setCosmeticsError(response.code());
             else if (EconomyClientState.contractsStatus() == EconomyClientState.ContractsStatus.LOADING)
                 EconomyClientState.setContractsError(response.code());
             else if (EconomyClientState.contractOperationCode() != null && "PENDING".equals(EconomyClientState.contractOperationCode()))
