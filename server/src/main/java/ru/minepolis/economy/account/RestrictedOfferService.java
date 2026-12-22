@@ -57,6 +57,19 @@ public final class RestrictedOfferService {
                     ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
                     """);
                 statement.execute("""
+                    CREATE TABLE IF NOT EXISTS minepolis_restricted_offer_admin_log (
+                        id BIGINT NOT NULL AUTO_INCREMENT,
+                        offer_id CHAR(36) NOT NULL,
+                        actor VARCHAR(64) NOT NULL,
+                        action VARCHAR(16) NOT NULL,
+                        previous_status VARCHAR(16) NULL,
+                        new_status VARCHAR(16) NOT NULL,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (id),
+                        INDEX idx_minepolis_restricted_admin_offer (offer_id, created_at)
+                    ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+                    """);
+                statement.execute("""
                     CREATE TABLE IF NOT EXISTS minepolis_restricted_offer_ownership (
                         id BIGINT NOT NULL AUTO_INCREMENT,
                         offer_id CHAR(36) NOT NULL,
@@ -311,6 +324,10 @@ public final class RestrictedOfferService {
     }
 
     public CompletionStage<UUID> createOffer(String cosmeticId, BigDecimal price, int supply) {
+        return createOffer(cosmeticId, price, supply, "SYSTEM");
+    }
+
+    public CompletionStage<UUID> createOffer(String cosmeticId, BigDecimal price, int supply, String actor) {
         CosmeticCatalog.Item item = CosmeticCatalog.find(cosmeticId);
         if (item == null) return CompletableFuture.failedFuture(
                 new IllegalArgumentException("Unknown cosmetic id."));
@@ -319,21 +336,29 @@ public final class RestrictedOfferService {
             return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid price or supply."));
         }
         UUID id = UUID.randomUUID();
+        String safeActor = sanitizeActor(actor);
         return CompletableFuture.runAsync(() -> {
-            try (Connection connection = dataSource.getConnection();
-                 PreparedStatement statement = connection.prepareStatement("""
+            try (Connection connection = dataSource.getConnection()) {
+                connection.setAutoCommit(false);
+                try (PreparedStatement statement = connection.prepareStatement("""
                     INSERT INTO minepolis_restricted_offers
                         (id, cosmetic_id, title, description, rarity, price, total_supply, sold_count, status)
                     VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE')
                     """)) {
-                statement.setString(1, id.toString());
-                statement.setString(2, item.id());
-                statement.setString(3, item.name());
-                statement.setString(4, item.description());
-                statement.setString(5, item.rarity());
-                statement.setBigDecimal(6, price);
-                statement.setInt(7, supply);
-                statement.executeUpdate();
+                    statement.setString(1, id.toString());
+                    statement.setString(2, item.id());
+                    statement.setString(3, item.name());
+                    statement.setString(4, item.description());
+                    statement.setString(5, item.rarity());
+                    statement.setBigDecimal(6, price);
+                    statement.setInt(7, supply);
+                    statement.executeUpdate();
+                    insertAdminLog(connection, id, safeActor, "CREATE", null, "ACTIVE");
+                    connection.commit();
+                } catch (SQLException | RuntimeException exception) {
+                    try { connection.rollback(); } catch (SQLException rollback) { exception.addSuppressed(rollback); }
+                    throw exception;
+                }
             } catch (SQLException exception) {
                 throw new RestrictedOfferPersistenceException("Could not create restricted offer.", exception);
             }
@@ -341,9 +366,14 @@ public final class RestrictedOfferService {
     }
 
     public CompletionStage<Boolean> changeStatus(UUID offerId, String action) {
+        return changeStatus(offerId, action, "SYSTEM");
+    }
+
+    public CompletionStage<Boolean> changeStatus(UUID offerId, String action, String actor) {
         Objects.requireNonNull(offerId, "offerId");
         if (!List.of("ENABLE", "DISABLE", "ARCHIVE").contains(action))
             return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid offer action."));
+        String safeActor = sanitizeActor(actor);
         return CompletableFuture.supplyAsync(() -> {
             try (Connection connection = dataSource.getConnection()) {
                 connection.setAutoCommit(false);
@@ -362,11 +392,14 @@ public final class RestrictedOfferService {
                             default -> current;
                         };
                         if ("ARCHIVED".equals(current) || "SOLD_OUT".equals(current)) next = current;
-                        try (PreparedStatement update = connection.prepareStatement(
-                                "UPDATE " + OFFERS + " SET status = ? WHERE id = ?")) {
-                            update.setString(1, next);
-                            update.setString(2, offerId.toString());
-                            update.executeUpdate();
+                        if (!current.equals(next)) {
+                            try (PreparedStatement update = connection.prepareStatement(
+                                    "UPDATE " + OFFERS + " SET status = ? WHERE id = ?")) {
+                                update.setString(1, next);
+                                update.setString(2, offerId.toString());
+                                update.executeUpdate();
+                            }
+                            insertAdminLog(connection, offerId, safeActor, action, current, next);
                         }
                         connection.commit();
                         return !current.equals(next);
@@ -381,6 +414,28 @@ public final class RestrictedOfferService {
                 throw new RestrictedOfferPersistenceException("Could not change restricted offer status.", exception);
             }
         }, databaseExecutor);
+    }
+
+    private static String sanitizeActor(String actor) {
+        if (actor == null || actor.isBlank()) return "SYSTEM";
+        return actor.length() <= 64 ? actor : actor.substring(0, 64);
+    }
+
+    private static void insertAdminLog(Connection connection, UUID offerId, String actor,
+                                        String action, String previousStatus, String newStatus)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+                INSERT INTO minepolis_restricted_offer_admin_log
+                    (offer_id, actor, action, previous_status, new_status)
+                VALUES (?, ?, ?, ?, ?)
+                """)) {
+            statement.setString(1, offerId.toString());
+            statement.setString(2, actor);
+            statement.setString(3, action);
+            statement.setString(4, previousStatus);
+            statement.setString(5, newStatus);
+            statement.executeUpdate();
+        }
     }
 
     public record OfferEntry(UUID id, String cosmeticId, String title, String description,
