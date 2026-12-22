@@ -42,7 +42,7 @@ public final class EconomyScreen extends Screen {
         private static final int BORDER_COLOR = 0xFFFFFFFF;
     private static final int[] SECTION_COLORS = {
             0xFF65D6A0, 0xFF73B7FF, 0xFFFFC96B, 0xFFB99AFF, 0xFF65D6A0,
-            0xFFFFC96B, 0xFFB99AFF, 0xFFFFB45C, 0xFF73B7FF
+            0xFFFFC96B, 0xFFB99AFF, 0xFFFFB45C, 0xFF73B7FF, 0xFFFFD166
     };
     private static final int SIDEBAR_WIDTH = 164;
     private static final int NAV_ROW_HEIGHT = 27;
