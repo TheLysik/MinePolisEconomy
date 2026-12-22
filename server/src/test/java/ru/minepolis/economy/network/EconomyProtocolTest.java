@@ -228,9 +228,9 @@ class EconomyProtocolTest {
     void rejectsInvalidRestrictedOfferPayloads() {
         UUID id = UUID.randomUUID();
         assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RestrictedOfferEntry(
-                id, "halo_snow", "Нимб", "Описание", "COMMON", "0", 10, 0, "ACTIVE", null));
+                id, "halo_snow", "Нимб", "Описание", "COMMON", "0", 10, 0, "ACTIVE", false, null));
         assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RestrictedOfferEntry(
-                id, "halo_snow", "Нимб", "Описание", "COMMON", "100", 10, 11, "ACTIVE", null));
+                id, "halo_snow", "Нимб", "Описание", "COMMON", "100", 10, 11, "ACTIVE", false, null));
         assertThrows(IllegalArgumentException.class, () -> new EconomyMessage.RestrictedOfferPurchaseResponse(
                 "SUCCESS", id, null, null));
     }
