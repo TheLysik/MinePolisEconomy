@@ -39,7 +39,7 @@ public final class EconomyScreen extends Screen {
         private static final int BORDER_COLOR = 0xFFFFFFFF;
     private static final int[] SECTION_COLORS = {
             0xFF65D6A0, 0xFF73B7FF, 0xFFFFC96B, 0xFFB99AFF, 0xFF65D6A0,
-            0xFFFFC96B, 0xFFB99AFF
+            0xFFFFC96B, 0xFFB99AFF, 0xFF73B7FF
     };
     private static final int SIDEBAR_WIDTH = 164;
     private static final int NAV_ROW_HEIGHT = 27;
@@ -954,6 +954,7 @@ public final class EconomyScreen extends Screen {
                 if (mouseX >= right - 66 && mouseX < right - 42) {
                     if (activeSection == 7) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
                     else if (activeSection == 6) EconomyClientNetwork.requestRestrictedOffers();
+                    else if (activeSection == 5) { /* Local map view; no server refresh required. */ }
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
@@ -977,6 +978,7 @@ public final class EconomyScreen extends Screen {
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
                     if (activeSection == 2 && index != 2) bankAmountFocused = false;
                     activeSection = index;
+                    metroDragging = false;
                     if (activeSection == 7) EconomyClientNetwork.requestHistory(0);
                     if (activeSection == 6) EconomyClientNetwork.requestRestrictedOffers();
                     if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
@@ -1194,6 +1196,43 @@ public final class EconomyScreen extends Screen {
             }
 
             if (activeSection == 6) {
+                int offerX = left + SIDEBAR_WIDTH + 18;
+                int offerY = top + 65 + 46;
+                int offerRight = right - 18;
+                List<EconomyMessage.RestrictedOfferEntry> offers = EconomyClientState.restrictedOffers();
+                for (int i = 0; i < offers.size() && i < 3; i++) {
+                    int cardY = offerY + 27 + i * 62;
+                    if (mouseY >= cardY + 29 && mouseY < cardY + 50
+                            && mouseX >= offerRight - 112 && mouseX < offerRight - 14) {
+                        EconomyMessage.RestrictedOfferEntry offer = offers.get(i);
+                        if (offer.ownedSerialNumber() == null && "ACTIVE".equals(offer.status())
+                                && offer.soldCount() < offer.totalSupply()
+                                && !"PENDING".equals(EconomyClientState.restrictedOfferPurchaseStatus())) {
+                            EconomyClientNetwork.buyRestrictedOffer(offer.id());
+                        }
+                        return true;
+                    }
+                }
+                return true;
+            }
+
+            if (activeSection == 5) {
+                int mapX = left + SIDEBAR_WIDTH + 18;
+                int mapY = top + 65 + 46;
+                int mapRight = right - 18;
+                int mapBottom = top + panelHeight - 38;
+                int clipLeft = mapX + 8;
+                int clipTop = mapY + 36;
+                int clipRight = mapRight - 8;
+                int clipBottom = mapBottom - 8;
+                if (mouseX >= clipLeft && mouseX < clipRight
+                        && mouseY >= clipTop && mouseY < clipBottom) {
+                    metroDragging = true;
+                    return true;
+                }
+            }
+
+            if (activeSection == 7) {
                 int historyX = left + SIDEBAR_WIDTH + 18;
                 int historyRight = right - 18;
                 int controlsY = top + panelHeight - 38 - 22;
