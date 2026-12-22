@@ -3,6 +3,9 @@ package ru.minepolis.client.gui;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
@@ -31,6 +34,7 @@ public final class EconomyScreen extends Screen {
 
     private static final ResourceLocation UI_FONT = ResourceLocation.fromNamespaceAndPath("minepolis_client", "inter");
     private static final int PANEL_COLOR = 0xFF050505;
+    private static final float COMPACT_LAYOUT_SCALE = 0.82F;
     private static final int HEADER_COLOR = 0xFF000000;
     private static final int SIDEBAR_COLOR = 0xFF080808;
     private static final int ACCENT_COLOR = 0xFF9BCBFF;
@@ -39,7 +43,7 @@ public final class EconomyScreen extends Screen {
         private static final int BORDER_COLOR = 0xFFFFFFFF;
     private static final int[] SECTION_COLORS = {
             0xFF65D6A0, 0xFF73B7FF, 0xFFFFC96B, 0xFFB99AFF, 0xFF65D6A0,
-            0xFFFFC96B, 0xFFB99AFF, 0xFFFFB45C
+            0xFFFFC96B, 0xFFB99AFF, 0xFFFFB45C, 0xFF73B7FF
     };
     private static final int SIDEBAR_WIDTH = 164;
     private static final int NAV_ROW_HEIGHT = 27;
@@ -55,10 +59,11 @@ public final class EconomyScreen extends Screen {
             new Section("Переводы", "Перевод Арконов другим игрокам.", "ФИНАНСЫ"),
             new Section("Банк", "Перемещайте Арконы между кошельком и банковским счётом.", "ФИНАНСЫ"),
             new Section("Контракты", "Задания игроков и получение наград.", "ГОРОД"),
-            new Section("Недвижимость", "Ваша недвижимость и доход от неё.", "ГОРОД"),
+            new Section("Недвижимость (Скоро)", "Раздел недвижимости готовится к запуску.", "ГОРОД"),
             new Section("Схема метро", "Линии, станции и маршруты MinePolis.", "ГОРОД"),
             new Section("История операций", "Все поступления и расходы по счёту.", "ФИНАНСЫ"),
-            new Section("Магазин косметики", "Аксессуары, питомцы и эффекты для персонажа.", "ПЕРСОНАЛИЗАЦИЯ")
+            new Section("Магазин аксессуаров", "Косметические эффекты для персонажа.", "КОЛЛЕКЦИЯ"),
+            new Section("Моя коллекция", "Ваши приобретённые аксессуары.", "КОЛЛЕКЦИЯ")
     );
 
     private int panelWidth;
@@ -91,6 +96,9 @@ public final class EconomyScreen extends Screen {
     private int cosmeticRarityFilter;
     private int cosmeticScroll;
     private String selectedCosmeticId;
+    private float previewYaw;
+    private boolean previewDragging;
+    private double lastPreviewMouseX;
 
     public EconomyScreen() {
         super(Component.literal("MinePolis"));
@@ -148,6 +156,16 @@ public final class EconomyScreen extends Screen {
                 left + 16, top + 8, TEXT_COLOR);
         graphics.drawString(font, "ГОРОДСКАЯ СИСТЕМА", left + 16, top + 26, ACCENT_COLOR);
 
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null) {
+            String playerName = font.plainSubstrByWidth(minecraft.player.getGameProfile().getName(), 104);
+            int identityX = right - 178;
+            graphics.drawString(font, playerName, identityX, top + 8, TEXT_COLOR);
+            graphics.fill(identityX, top + 27, identityX + 5, top + 32, 0xFF65D6A0);
+            graphics.drawString(font, "В сети", identityX + 9, top + 26, 0xFF65D6A0);
+        }
+        graphics.drawString(font, "© MP · MinePolis · 2026/1.0", left + 13, bottom - 16, 0xFF777777);
+
         renderNavigation(graphics, uiMouseX, uiMouseY);
 
         Section section = SECTIONS.get(activeSection);
@@ -160,7 +178,7 @@ public final class EconomyScreen extends Screen {
             renderBalanceOverview(graphics, contentX, contentY + 46, contentRight, uiMouseX, uiMouseY);
         } else if (activeSection == 5) {
             renderMetro(graphics, contentX, contentY + 46, contentRight, bottom);
-        } else if (activeSection == 7) {
+        } else if (activeSection == 7 || activeSection == 8) {
             renderCosmetics(graphics, contentX, contentY + 46, contentRight, bottom, uiMouseX, uiMouseY);
         } else if (activeSection == 6) {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
@@ -250,21 +268,31 @@ public final class EconomyScreen extends Screen {
         int gap = 9;
         int cardWidth = (right - x - gap * 2) / 3;
         String[] titles = {"ПЕРЕВОДЫ", "БАНК", "ИСТОРИЯ"};
-        String[] descriptions = {"Отправить Арконы", "Ваш банковский счёт", "Все операции"};
+        String[] descriptions = {"Игрокам онлайн", "Счёт и накопления", "Все операции"};
         int[] colors = {SECTION_COLORS[1], SECTION_COLORS[2], SECTION_COLORS[6]};
         for (int i = 0; i < 3; i++) {
             int cardX = x + i * (cardWidth + gap);
             boolean hovered = mouseX >= cardX && mouseX < cardX + cardWidth
                     && mouseY >= shortcutY && mouseY < shortcutBottom;
-            drawBorder(graphics, cardX, shortcutY, cardX + cardWidth, shortcutBottom,
-                    hovered ? colors[i] : 0xFFFFFFFF);
-            graphics.drawString(font, titles[i], cardX + 10, shortcutY + 17,
-                    hovered ? colors[i] : TEXT_COLOR);
-            graphics.drawString(font, descriptions[i], cardX + 10, shortcutY + 42,
-                    MUTED_COLOR);
-            graphics.drawString(font, "ОТКРЫТЬ  →", cardX + 10, shortcutY + 57,
-                    hovered ? colors[i] : 0xFF777E88);
+            drawCityBanner(graphics, cardX, shortcutY, cardX + cardWidth, shortcutBottom,
+                    titles[i], descriptions[i],
+                    ResourceLocation.fromNamespaceAndPath("minepolis_client",
+                            "textures/gui/banner_" + i + ".png"), colors[i], hovered);
         }
+    }
+
+    private void drawCityBanner(GuiGraphics graphics, int x, int y, int right, int bottom,
+                                String title, String subtitle, ResourceLocation texture,
+                                int accent, boolean hovered) {
+        graphics.blit(texture, x, y, 0, 0, right - x, bottom - y, 256, 96);
+        graphics.fill(x, y, right, bottom, 0x55000000);
+        graphics.fill(x, y + 1, right, y + 2, accent);
+        if (hovered) graphics.fill(x, y, right, bottom, 0x22FFFFFF);
+        drawBorder(graphics, x, y, right, bottom, hovered ? accent : 0xFFFFFFFF);
+        graphics.drawString(font, title, x + 8, y + 9, TEXT_COLOR);
+        graphics.drawString(font, subtitle, x + 8, y + 22, 0xFFD4DCE5);
+        graphics.drawString(font, "ОТКРЫТЬ  →", x + 8, bottom - 17,
+                hovered ? accent : 0xFFE0E5EA);
     }
 
     private void renderHistory(GuiGraphics graphics, int x, int y, int right, int bottom) {
@@ -937,9 +965,8 @@ public final class EconomyScreen extends Screen {
     private float getLayoutScale() {
         float availableWidth = Math.max(1.0F, width - 32.0F);
         float availableHeight = Math.max(1.0F, height - 32.0F);
-        // Scale both down for 720p and up modestly for high-resolution displays.
-        return Math.max(0.1F, Math.min(1.35F,
-                Math.min(availableWidth / panelWidth, availableHeight / panelHeight)));
+        float fitScale = Math.min(availableWidth / panelWidth, availableHeight / panelHeight);
+        return Math.max(0.1F, Math.min(COMPACT_LAYOUT_SCALE, fitScale));
     }
 
     private void drawHeaderControl(GuiGraphics graphics, int mouseX, int mouseY,
@@ -1071,7 +1098,7 @@ public final class EconomyScreen extends Screen {
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
-                    else if (activeSection == 7) EconomyClientNetwork.requestCosmetics();
+                    else if (activeSection == 7 || activeSection == 8) EconomyClientNetwork.requestCosmetics();
                     else EconomyClientNetwork.requestBalance();
                     return true;
                 }
@@ -1100,7 +1127,7 @@ public final class EconomyScreen extends Screen {
                     activeSection = index;
                     if (activeSection == 5) EconomyClientNetwork.requestMetro();
                     if (activeSection == 6) EconomyClientNetwork.requestHistory(0);
-                    if (activeSection == 7) EconomyClientNetwork.requestCosmetics();
+                    if (activeSection == 7 || activeSection == 8) EconomyClientNetwork.requestCosmetics();
                     if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
                     if (activeSection == 2) {
                         bankAmount = "";
@@ -1315,7 +1342,7 @@ public final class EconomyScreen extends Screen {
                 return true;
             }
 
-            if (activeSection == 7) {
+            if (activeSection == 7 || activeSection == 8) {
                 int shopX = left + SIDEBAR_WIDTH + 18;
                 int shopY = top + 65 + 46;
                 int shopRight = right - 18;
@@ -1417,7 +1444,7 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (activeSection == 7) {
+        if (activeSection == 7 || activeSection == 8) {
             float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
             double uiX = width / 2.0 + (mouseX - width / 2.0) / scale;
             double uiY = height / 2.0 + (mouseY - height / 2.0) / scale;
