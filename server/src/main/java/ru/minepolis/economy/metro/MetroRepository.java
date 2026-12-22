@@ -32,10 +32,19 @@ public final class MetroRepository {
                       line_id VARCHAR(32) NOT NULL,
                       name VARCHAR(48) NOT NULL,
                       color INT NOT NULL,
+                      orientation VARCHAR(16) NOT NULL DEFAULT 'HORIZONTAL',
                       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                       PRIMARY KEY (line_id)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """);
+                try (ResultSet columns = c.getMetaData().getColumns(c.getCatalog(), null,
+                        "minepolis_metro_lines", "orientation")) {
+                    if (!columns.next()) {
+                        try (Statement alter = c.createStatement()) {
+                            alter.execute("ALTER TABLE minepolis_metro_lines ADD COLUMN orientation VARCHAR(16) NOT NULL DEFAULT 'HORIZONTAL'");
+                        }
+                    }
+                }
                 s.execute("""
                     CREATE TABLE IF NOT EXISTS minepolis_metro_stations (
                       line_id VARCHAR(32) NOT NULL,
@@ -60,11 +69,11 @@ public final class MetroRepository {
             List<EconomyMessage.MetroStationEntry> stations = new ArrayList<>();
             try (Connection c = dataSource.getConnection()) {
                 try (PreparedStatement lp = c.prepareStatement(
-                        "SELECT line_id,name,color FROM minepolis_metro_lines ORDER BY line_id");
+                        "SELECT line_id,name,color,orientation FROM minepolis_metro_lines ORDER BY line_id");
                      ResultSet lr = lp.executeQuery()) {
                     while (lr.next()) {
                         if (lines.size() >= 32) break;
-                        lines.add(new EconomyMessage.MetroLineEntry(lr.getString(1), lr.getString(2), lr.getInt(3)));
+                        lines.add(new EconomyMessage.MetroLineEntry(lr.getString(1), lr.getString(2), lr.getInt(3), lr.getString(4)));
                     }
                 }
                 try (PreparedStatement sp = c.prepareStatement("""
@@ -85,9 +94,14 @@ public final class MetroRepository {
         }, executor);
     }
 
-    public CompletionStage<Void> addLine(String id, String name, int color) {
-        return execute("INSERT INTO minepolis_metro_lines(line_id,name,color) VALUES(?,?,?)",
-                ps -> { ps.setString(1,id); ps.setString(2,name); ps.setInt(3,color); });
+    public CompletionStage<Void> addLine(String id, String name, int color, String orientation) {
+        return execute("INSERT INTO minepolis_metro_lines(line_id,name,color,orientation) VALUES(?,?,?,?)",
+                ps -> { ps.setString(1,id); ps.setString(2,name); ps.setInt(3,color); ps.setString(4,orientation); });
+    }
+
+    public CompletionStage<Void> updateLineOrientation(String id, String orientation) {
+        return execute("UPDATE minepolis_metro_lines SET orientation=? WHERE line_id=?",
+                ps -> { ps.setString(1, orientation); ps.setString(2, id); });
     }
 
     public CompletionStage<Void> removeLine(String id) {
