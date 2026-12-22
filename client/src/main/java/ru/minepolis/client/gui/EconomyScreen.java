@@ -57,6 +57,7 @@ public final class EconomyScreen extends Screen {
             new Section("Контракты", "Задания игроков и получение наград.", "ГОРОД"),
             new Section("Недвижимость", "Ваша недвижимость и доход от неё.", "ГОРОД"),
             new Section("Схема метро", "Линии, станции и маршруты MinePolis.", "ГОРОД"),
+            new Section("Ограниченные предложения", "Эксклюзивные товары с фиксированным тиражом.", "МАГАЗИН"),
             new Section("История операций", "Все поступления и расходы по счёту.", "ФИНАНСЫ")
     );
 
@@ -83,6 +84,10 @@ public final class EconomyScreen extends Screen {
     private String contractTitle = "";
     private String contractDescription = "";
     private String contractReward = "";
+    private float metroZoom = 0.55F;
+    private float metroPanX;
+    private float metroPanY;
+    private boolean metroDragging;
 
     public EconomyScreen() {
         super(Component.literal("MinePolis"));
@@ -150,8 +155,12 @@ public final class EconomyScreen extends Screen {
 
         if (activeSection == 0) {
             renderBalanceOverview(graphics, contentX, contentY + 46, contentRight, uiMouseX, uiMouseY);
-        } else if (activeSection == 6) {
+        } else if (activeSection == 7) {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
+        } else if (activeSection == 6) {
+            renderRestrictedOffers(graphics, contentX, contentY + 46, contentRight, bottom, uiMouseX, uiMouseY);
+        } else if (activeSection == 5) {
+            renderMetroMap(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 1) {
             renderTransfers(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 2) {
@@ -532,6 +541,128 @@ public final class EconomyScreen extends Screen {
         };
     }
 
+
+    private void renderRestrictedOffers(GuiGraphics graphics, int x, int y, int right, int bottom,
+                                        int mouseX, int mouseY) {
+        int cardBottom = bottom - 38;
+        graphics.fill(x, y, right, cardBottom, 0xFF050505);
+        drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
+        graphics.drawString(font, "ЭКСКЛЮЗИВНЫЕ ПРЕДЛОЖЕНИЯ", x + 12, y + 9, TEXT_COLOR);
+
+        switch (EconomyClientState.restrictedOffersStatus()) {
+            case IDLE, LOADING -> {
+                graphics.drawCenteredString(font, "ЗАГРУЗКА ПРЕДЛОЖЕНИЙ...",
+                        (x + right) / 2, y + 92, MUTED_COLOR);
+                return;
+            }
+            case ERROR -> {
+                graphics.drawCenteredString(font, "НЕ УДАЛОСЬ ЗАГРУЗИТЬ ПРЕДЛОЖЕНИЯ",
+                        (x + right) / 2, y + 92, 0xFFFF8585);
+                return;
+            }
+            case READY -> { }
+        }
+
+        List<EconomyMessage.RestrictedOfferEntry> offers = EconomyClientState.restrictedOffers();
+        if (offers.isEmpty()) {
+            graphics.drawCenteredString(font, "ПОКА НЕТ АКТИВНЫХ ПРЕДЛОЖЕНИЙ",
+                    (x + right) / 2, y + 92, MUTED_COLOR);
+            return;
+        }
+
+        int shown = Math.min(3, offers.size());
+        for (int i = 0; i < shown; i++) {
+            EconomyMessage.RestrictedOfferEntry offer = offers.get(i);
+            int cardY = y + 27 + i * 62;
+            int cardRight = right - 8;
+            graphics.fill(x + 5, cardY, cardRight, cardY + 56, 0xFF080808);
+            drawBorder(graphics, x + 5, cardY, cardRight, cardY + 56, 0xFF777777);
+            graphics.drawString(font, trimContractText(offer.title(), 30),
+                    x + 13, cardY + 6, TEXT_COLOR);
+            graphics.drawString(font, trimContractText(offer.description(), 42),
+                    x + 13, cardY + 21, MUTED_COLOR);
+            int remaining = Math.max(0, offer.totalSupply() - offer.soldCount());
+            String stock = "РЕДКОСТЬ: " + offer.rarity() + "  •  ОСТАЛОСЬ: "
+                    + remaining + "/" + offer.totalSupply();
+            graphics.drawString(font, trimContractText(stock, 45),
+                    x + 13, cardY + 39, 0xFF9299A3);
+
+            int buttonX = right - 112;
+            boolean owned = offer.ownedSerialNumber() != null;
+            boolean active = "ACTIVE".equals(offer.status()) && remaining > 0 && !owned;
+            String label = owned ? "КУПЛЕНО #" + offer.ownedSerialNumber()
+                    : ("SOLD_OUT".equals(offer.status()) || remaining == 0) ? "РАСПРОДАНО"
+                    : "ACTIVE".equals(offer.status()) ? "КУПИТЬ" : "НЕДОСТУПНО";
+            graphics.drawString(font, offer.price() + " ✦", buttonX + 4, cardY + 7, SECTION_COLORS[0]);
+            drawContractButton(graphics, buttonX, cardY + 29, 98, 21, label, active,
+                    mouseX, mouseY, active ? SECTION_COLORS[0] : MUTED_COLOR);
+        }
+
+        String purchase = EconomyClientState.restrictedOfferPurchaseStatus();
+        if (purchase != null && !"SUCCESS".equals(purchase) && !"PENDING".equals(purchase)) {
+            String message = switch (purchase) {
+                case "INSUFFICIENT_FUNDS" -> "Недостаточно Арконов.";
+                case "ALREADY_OWNED" -> "Этот предмет уже есть в вашей коллекции.";
+                case "SOLD_OUT" -> "Тираж уже закончился.";
+                case "UNAVAILABLE" -> "Предложение временно недоступно.";
+                case "not_connected" -> "Нет соединения с сервером.";
+                default -> "Не удалось выполнить покупку.";
+            };
+            graphics.drawString(font, message, x + 12, cardBottom - 18, 0xFFFF8585);
+        } else if ("SUCCESS".equals(purchase)) {
+            graphics.drawString(font, "ПОКУПКА УСПЕШНА • ЭКЗЕМПЛЯР №"
+                    + EconomyClientState.restrictedOfferSerial(), x + 12, cardBottom - 18, SECTION_COLORS[0]);
+        } else if ("PENDING".equals(purchase)) {
+            graphics.drawString(font, "ОБРАБОТКА ПОКУПКИ...", x + 12, cardBottom - 18, MUTED_COLOR);
+        }
+    }
+
+    private void renderMetroMap(GuiGraphics graphics, int x, int y, int right, int bottom) {
+        int cardBottom = bottom - 38;
+        graphics.fill(x, y, right, cardBottom, 0xFF050505);
+        drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
+        graphics.drawString(font, "СХЕМА ЛИНИЙ И СТАНЦИЙ", x + 12, y + 8, TEXT_COLOR);
+        graphics.drawString(font, "Перетаскивайте карту • Колесо мыши — масштаб",
+                x + 12, y + 21, MUTED_COLOR);
+
+        int clipLeft = x + 8;
+        int clipTop = y + 36;
+        int clipRight = right - 8;
+        int clipBottom = cardBottom - 8;
+        if (clipRight <= clipLeft || clipBottom <= clipTop) return;
+
+        int centerX = (clipLeft + clipRight) / 2 + Math.round(metroPanX);
+        int centerY = (clipTop + clipBottom) / 2 + Math.round(metroPanY);
+        int extentX = Math.round(1200 * metroZoom);
+        int extentY = Math.round(1200 * metroZoom);
+
+        graphics.enableScissor(clipLeft, clipTop, clipRight, clipBottom);
+        try {
+            // Two permanent base lines cross at the exact map origin.
+            int horizontalThickness = Math.max(2, Math.round(4 * metroZoom));
+            int verticalThickness = horizontalThickness;
+            graphics.fill(centerX - extentX, centerY - horizontalThickness / 2,
+                    centerX + extentX, centerY + (horizontalThickness + 1) / 2, 0xFFE45B62);
+            graphics.fill(centerX - verticalThickness / 2, centerY - extentY,
+                    centerX + (verticalThickness + 1) / 2, centerY + extentY, 0xFF579DDF);
+
+            // The central interchange is the protected origin for future branches.
+            int radius = Math.max(5, Math.round(10 * metroZoom));
+            drawRoundedRect(graphics, centerX - radius, centerY - radius,
+                    centerX + radius, centerY + radius, radius, 0xFFFFFFFF);
+            drawRoundedRect(graphics, centerX - radius + 2, centerY - radius + 2,
+                    centerX + radius - 2, centerY + radius - 2, Math.max(2, radius - 2), 0xFF090909);
+            int dot = Math.max(2, Math.round(3 * metroZoom));
+            graphics.fill(centerX - dot, centerY - dot, centerX + dot + 1, centerY + dot + 1, 0xFFFFFFFF);
+
+            if (metroZoom >= 0.34F) {
+                graphics.drawString(font, "Центр", centerX + radius + 7, centerY - 4, TEXT_COLOR);
+            }
+        } finally {
+            graphics.disableScissor();
+        }
+    }
+
     private void renderSectionPlaceholder(
             GuiGraphics graphics, int x, int y, int right, int bottom) {
         int cardBottom = Math.min(y + 104, bottom - 38);
@@ -542,10 +673,7 @@ public final class EconomyScreen extends Screen {
         graphics.drawString(font, "Этот раздел готовится к запуску.",
                 x + 14, y + 42, TEXT_COLOR);
 
-        if (activeSection == 7) {
-            graphics.drawString(font, "СХЕМА МЕТРО",
-                    x + 14, y + 78, TEXT_COLOR);
-        }
+        // City map has its own clipped renderer; this placeholder is only for unfinished sections.
     }
 
 
@@ -824,7 +952,8 @@ public final class EconomyScreen extends Screen {
             int right = left + panelWidth;
             if (mouseY >= top + 9 && mouseY < top + 33) {
                 if (mouseX >= right - 66 && mouseX < right - 42) {
-                    if (activeSection == 6) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
+                    if (activeSection == 7) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
+                    else if (activeSection == 6) EconomyClientNetwork.requestRestrictedOffers();
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
@@ -848,7 +977,8 @@ public final class EconomyScreen extends Screen {
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
                     if (activeSection == 2 && index != 2) bankAmountFocused = false;
                     activeSection = index;
-                    if (activeSection == 6) EconomyClientNetwork.requestHistory(0);
+                    if (activeSection == 7) EconomyClientNetwork.requestHistory(0);
+                    if (activeSection == 6) EconomyClientNetwork.requestRestrictedOffers();
                     if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
                     if (activeSection == 2) {
                         bankAmount = "";
@@ -885,7 +1015,7 @@ public final class EconomyScreen extends Screen {
                             activeSection = switch (i) {
                                 case 0 -> 1;
                                 case 1 -> 2;
-                                default -> 8;
+                                default -> 7;
                             };
                             if (activeSection == 1) {
                                 EconomyClientNetwork.requestPlayers();
@@ -1083,6 +1213,58 @@ public final class EconomyScreen extends Screen {
 
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (activeSection == 5 && metroDragging && button == 0 && !closing) {
+            float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
+            metroPanX += (float) (dragX / scale);
+            metroPanY += (float) (dragY / scale);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && metroDragging) {
+            metroDragging = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (activeSection == 5 && !closing) {
+            float layoutScale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
+            double uiX = width / 2.0 + (mouseX - width / 2.0) / layoutScale;
+            double uiY = height / 2.0 + (mouseY - height / 2.0) / layoutScale;
+            int mapX = left + SIDEBAR_WIDTH + 18;
+            int mapY = top + 65 + 46;
+            int mapRight = left + panelWidth - 18;
+            int mapBottom = top + panelHeight - 38;
+            int clipLeft = mapX + 8;
+            int clipTop = mapY + 36;
+            int clipRight = mapRight - 8;
+            int clipBottom = mapBottom - 8;
+            if (uiX >= clipLeft && uiX < clipRight && uiY >= clipTop && uiY < clipBottom) {
+                float oldZoom = metroZoom;
+                float newZoom = Math.max(0.25F, Math.min(1.8F,
+                        metroZoom * (scrollY > 0 ? 1.12F : 1.0F / 1.12F)));
+                double centerX = (clipLeft + clipRight) / 2.0;
+                double centerY = (clipTop + clipBottom) / 2.0;
+                double mapPointX = (uiX - centerX - metroPanX) / oldZoom;
+                double mapPointY = (uiY - centerY - metroPanY) / oldZoom;
+                metroZoom = newZoom;
+                metroPanX = (float) (uiX - centerX - mapPointX * newZoom);
+                metroPanY = (float) (uiY - centerY - mapPointY * newZoom);
+                return true;
+            }
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     private float getAnimationProgress() {
