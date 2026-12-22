@@ -26,6 +26,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 
 /**
@@ -738,7 +739,7 @@ public final class EconomyScreen extends Screen {
 
     private LivingEntity createPreviewPet(EconomyMessage.CosmeticEntry item) {
         if (Minecraft.getInstance().level == null) return null;
-        LivingEntity entity = item.id().equals("cat_companion")
+        Mob entity = item.id().equals("cat_companion")
                 ? EntityType.CAT.create(Minecraft.getInstance().level)
                 : EntityType.FOX.create(Minecraft.getInstance().level);
         if (entity != null) {
