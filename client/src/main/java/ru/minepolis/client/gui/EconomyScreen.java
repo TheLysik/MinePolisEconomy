@@ -1059,6 +1059,7 @@ public final class EconomyScreen extends Screen {
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
+                    else if (activeSection == 7) EconomyClientNetwork.requestCosmetics();
                     else EconomyClientNetwork.requestBalance();
                     return true;
                 }
@@ -1087,6 +1088,7 @@ public final class EconomyScreen extends Screen {
                     activeSection = index;
                     if (activeSection == 5) EconomyClientNetwork.requestMetro();
                     if (activeSection == 6) EconomyClientNetwork.requestHistory(0);
+                    if (activeSection == 7) EconomyClientNetwork.requestCosmetics();
                     if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
                     if (activeSection == 2) {
                         bankAmount = "";
