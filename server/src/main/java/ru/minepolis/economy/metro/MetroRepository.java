@@ -58,12 +58,14 @@ public final class MetroRepository {
         return CompletableFuture.supplyAsync(() -> {
             List<EconomyMessage.MetroLineEntry> lines = new ArrayList<>();
             List<EconomyMessage.MetroStationEntry> stations = new ArrayList<>();
-            try (Connection c = dataSource.getConnection();
-                 PreparedStatement lp = c.prepareStatement("SELECT line_id,name,color FROM minepolis_metro_lines ORDER BY line_id");
-                 ResultSet lr = lp.executeQuery()) {
-                while (lr.next()) {
-                    if (lines.size() >= 32) break;
-                    lines.add(new EconomyMessage.MetroLineEntry(lr.getString(1), lr.getString(2), lr.getInt(3)));
+            try (Connection c = dataSource.getConnection()) {
+                try (PreparedStatement lp = c.prepareStatement(
+                        "SELECT line_id,name,color FROM minepolis_metro_lines ORDER BY line_id");
+                     ResultSet lr = lp.executeQuery()) {
+                    while (lr.next()) {
+                        if (lines.size() >= 32) break;
+                        lines.add(new EconomyMessage.MetroLineEntry(lr.getString(1), lr.getString(2), lr.getInt(3)));
+                    }
                 }
                 try (PreparedStatement sp = c.prepareStatement("""
                         SELECT s.line_id,s.station_id,s.name,s.map_x,s.map_y,s.position_index
