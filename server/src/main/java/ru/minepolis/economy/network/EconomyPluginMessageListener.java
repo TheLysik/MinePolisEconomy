@@ -20,6 +20,7 @@ import ru.minepolis.economy.account.EconomyContract;
 import ru.minepolis.economy.account.ContractOperationResult;
 import ru.minepolis.common.CosmeticCatalog;
 import ru.minepolis.economy.cosmetic.CosmeticRepository;
+import ru.minepolis.economy.account.RestrictedOfferService;
 
 import java.math.BigDecimal;
 
@@ -63,7 +64,9 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 && !(decoded instanceof EconomyMessage.RequestCosmeticPurchase)
                 && !(decoded instanceof EconomyMessage.RequestCosmeticEquip)
                 && !(decoded instanceof EconomyMessage.RequestCosmeticUnequip)
-                && !(decoded instanceof EconomyMessage.RequestCosmeticPlayers)) return;
+                && !(decoded instanceof EconomyMessage.RequestCosmeticPlayers)
+                && !(decoded instanceof EconomyMessage.RequestRestrictedOffers)
+                && !(decoded instanceof EconomyMessage.RequestBuyRestrictedOffer)) return;
 
         UUID playerId = player.getUniqueId();
         long now = System.nanoTime();
@@ -85,7 +88,11 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         try { service = plugin.getAccountService(); }
         catch (IllegalStateException exception) { sendError(player, "database_not_ready"); return; }
 
-        if (decoded instanceof EconomyMessage.RequestCosmeticPlayers) {
+        if (decoded instanceof EconomyMessage.RequestRestrictedOffers) {
+            handleRestrictedOffersList(player);
+        } else if (decoded instanceof EconomyMessage.RequestBuyRestrictedOffer request) {
+            handleRestrictedOfferPurchase(player, request, service);
+        } else if (decoded instanceof EconomyMessage.RequestCosmeticPlayers) {
             handleCosmeticPlayers(player, false);
         } else if (decoded instanceof EconomyMessage.RequestCosmetics) {
             handleCosmetics(player);
@@ -165,6 +172,64 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
 
 
 
+
+    private void handleRestrictedOffersList(Player player) {
+        UUID playerId = player.getUniqueId();
+        try {
+            plugin.getRestrictedOfferService().findOffers(playerId).whenComplete((entries, error) ->
+                    runOnMainThread(() -> {
+                        if (error != null || entries == null) {
+                            if (error != null) plugin.getLogger().log(Level.WARNING,
+                                    "Could not load restricted offers for " + playerId, error);
+                            sendError(player, "restricted_offers_unavailable");
+                            return;
+                        }
+                        List<EconomyMessage.RestrictedOfferEntry> response = entries.stream()
+                                .map(entry -> new EconomyMessage.RestrictedOfferEntry(entry.id(),
+                                        entry.cosmeticId(), entry.title(), entry.description(), entry.rarity(),
+                                        entry.price(), entry.totalSupply(), entry.soldCount(),
+                                        entry.status(), entry.ownedSerialNumber()))
+                                .toList();
+                        sendResponse(player, EconomyProtocol.encode(
+                                new EconomyMessage.RestrictedOffersResponse(response)));
+                    }));
+        } catch (IllegalStateException exception) {
+            sendError(player, "restricted_offers_not_ready");
+        }
+    }
+
+    private void handleRestrictedOfferPurchase(Player player,
+                                                EconomyMessage.RequestBuyRestrictedOffer request,
+                                                AccountService service) {
+        UUID playerId = player.getUniqueId();
+        try {
+            service.getOrCreateAccount(playerId)
+                    .thenCompose(ignored -> plugin.getRestrictedOfferService()
+                            .purchase(playerId, request.offerId(), request.operationId()))
+                    .whenComplete((result, error) -> runOnMainThread(() -> {
+                        if (error != null || result == null) {
+                            if (error != null) plugin.getLogger().log(Level.WARNING,
+                                    "Restricted offer purchase failed for " + playerId, error);
+                            sendResponse(player, EconomyProtocol.encode(
+                                    new EconomyMessage.RestrictedOfferPurchaseResponse(
+                                            "FAILED", request.offerId(), null, null)));
+                            return;
+                        }
+                        sendResponse(player, EconomyProtocol.encode(
+                                new EconomyMessage.RestrictedOfferPurchaseResponse(
+                                        result.status(), request.offerId(),
+                                        result.serialNumber(), result.balance())));
+                        if (result.account() != null && "SUCCESS".equals(result.status())) {
+                            publishBalance(result.account());
+                            handleCosmetics(player);
+                            handleCosmeticPlayers(player, true);
+                        }
+                        handleRestrictedOffersList(player);
+                    }));
+        } catch (IllegalStateException exception) {
+            sendError(player, "restricted_offers_not_ready");
+        }
+    }
 
     private void handleCosmeticPlayers(Player requester, boolean broadcast) {
         final CosmeticRepository repository;
