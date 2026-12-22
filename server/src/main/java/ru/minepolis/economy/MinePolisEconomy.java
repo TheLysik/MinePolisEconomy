@@ -6,6 +6,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 import ru.minepolis.common.EconomyProtocol;
+import ru.minepolis.common.EconomyMessage;
 import ru.minepolis.economy.account.AccountService;
 import ru.minepolis.economy.command.EconomyCommand;
 import ru.minepolis.economy.account.MySqlAccountRepository;
@@ -164,6 +165,34 @@ public final class MinePolisEconomy extends JavaPlugin {
             throw new IllegalStateException("Economy settings are not initialized.");
         }
         return economySettings;
+    }
+
+    /** Pushes the latest map to every online modded client after an admin edit. */
+    public void broadcastMetroScheme() {
+        MetroRepository repository = metroRepository;
+        if (repository == null || !isEnabled()) return;
+        repository.load().whenComplete((snapshot, error) -> {
+            if (error != null || snapshot == null) {
+                if (error != null) getLogger().warning("Could not publish metro scheme: " + error.getMessage());
+                return;
+            }
+            byte[] payload;
+            try {
+                payload = EconomyProtocol.encode(new EconomyMessage.MetroResponse(snapshot.lines(), snapshot.stations()));
+            } catch (IllegalArgumentException exception) {
+                getLogger().warning("Metro scheme exceeds network limits: " + exception.getMessage());
+                return;
+            }
+            try {
+                getServer().getScheduler().runTask(this, () -> {
+                    if (!isEnabled()) return;
+                    getServer().getOnlinePlayers().forEach(player ->
+                            player.sendPluginMessage(this, EconomyProtocol.RESPONSE_CHANNEL, payload));
+                });
+            } catch (RuntimeException exception) {
+                if (isEnabled()) getLogger().fine("Could not schedule metro broadcast.");
+            }
+        });
     }
 
     public MetroRepository getMetroRepository() {
