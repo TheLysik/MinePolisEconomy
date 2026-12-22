@@ -4,6 +4,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import ru.minepolis.common.EconomyMessage;
 import ru.minepolis.common.EconomyProtocol;
@@ -517,6 +518,12 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         } catch (RuntimeException exception) {
             if (plugin.isEnabled()) plugin.getLogger().log(Level.FINE, "Could not schedule economy response.", exception);
         }
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        plugin.getServer().getScheduler().runTaskLater(plugin,
+                () -> { if (plugin.isEnabled()) handleCosmeticPlayers(event.getPlayer(), true); }, 20L);
     }
 
     @EventHandler
