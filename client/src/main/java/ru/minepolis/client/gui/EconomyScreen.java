@@ -653,7 +653,7 @@ public final class EconomyScreen extends Screen {
             graphics.fill(listX + 2, rowY + 3, listX + 4, rowY + rowHeight - 3, rarity);
             drawText(graphics, trimContractText(item.name(), 20), listX + 9, rowY + 5,
                     selected ? TEXT_COLOR : MUTED_COLOR);
-            String state = EconomyClientState.ownedCosmetics().contains(item.id()) ? "ЕСТЬ" : item.price() + " ✦";
+            String state = EconomyClientState.ownedCosmetics().contains(item.id()) ? "ЕСТЬ" : item.price() + " " + EconomyClientState.currencySymbol();
             graphics.drawString(font, state, listX + 9, rowY + 18,
                     EconomyClientState.ownedCosmetics().contains(item.id()) ? 0xFF65D6A0 : 0xFFFFD166);
         }
@@ -715,7 +715,7 @@ public final class EconomyScreen extends Screen {
                 previewX + buttonWidth / 2, actionY + 8, pending ? MUTED_COLOR : TEXT_COLOR);
         drawBorder(graphics, previewX + buttonWidth + 8, actionY, previewRight, actionY + 24,
                 0xFF8A8F99);
-        drawCenteredText(graphics, equipped ? "СНЯТЬ" : "ПРИМЕРКА",
+        drawCenteredText(graphics, equipped ? "СНЯТЬ" : "НЕ НАДЕТО",
                 previewX + buttonWidth + 8 + (previewRight - previewX - buttonWidth - 8) / 2,
                 actionY + 8, TEXT_COLOR);
 
@@ -788,9 +788,20 @@ public final class EconomyScreen extends Screen {
         graphics.fill(x + 4, y + 4, x + 6, bottom - 4, withAlpha(color, 110));
         graphics.fill(x + 4, bottom - 6, right - 4, bottom - 4, withAlpha(0xFF000000, 180));
         graphics.fill(right - 6, y + 4, right - 4, bottom - 4, withAlpha(0xFF000000, 180));
-        if (legendary) {
-            long tick = Util.getMillis() / 120L;
-            for (int i = 0; i < 6; i++) {
+        long tick = Util.getMillis() / 110L;
+        if (color == 0xFF4F9DFF) {
+            for (int i = 0; i < 3; i++) {
+                int px = x + 12 + (int) ((tick * (i + 1) + i * 47L) % Math.max(1, right - x - 24));
+                graphics.fill(px, y + 4, px + 5, y + 5, 0xFF8AC4FF);
+            }
+        } else if (color == 0xFFB879FF) {
+            for (int i = 0; i < 4; i++) {
+                int px = x + 8 + (int) ((tick * (i + 2) + i * 29L) % Math.max(1, right - x - 16));
+                int py = (i % 2 == 0) ? y + 8 : bottom - 9;
+                graphics.fill(px, py, px + 2, py + 2, 0xFFD8B2FF);
+            }
+        } else if (legendary) {
+            for (int i = 0; i < 8; i++) {
                 int px = x + 10 + (int) ((tick * (i + 2) + i * 31L) % Math.max(1, right - x - 20));
                 int py = y + 5 + (i % 2 == 0 ? 0 : bottom - y - 10);
                 graphics.fill(px, py, px + 2, py + 2, (i + tick) % 2 == 0 ? 0xFFFFE6A0 : 0xFFFFA52B);
