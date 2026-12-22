@@ -718,11 +718,16 @@ public final class EconomyScreen extends Screen {
         graphics.drawCenteredString(font, styledText(text), x, y, color);
     }
 
+    private static final float COMPACT_LAYOUT_SCALE = 0.90F;
+
     private float getLayoutScale() {
         float availableWidth = Math.max(1.0F, width - 32.0F);
         float availableHeight = Math.max(1.0F, height - 32.0F);
-        return Math.max(0.1F, Math.min(1.0F,
-                Math.min(availableWidth / 660.0F, availableHeight / 360.0F)));
+
+        // Keep the portal compact on normal and large displays. Only scale it
+        // down further when the available GUI area is genuinely smaller.
+        float fitScale = Math.min(availableWidth / 660.0F, availableHeight / 360.0F);
+        return Math.max(0.1F, Math.min(COMPACT_LAYOUT_SCALE, fitScale));
     }
 
     private void drawHeaderControl(GuiGraphics graphics, int mouseX, int mouseY,
