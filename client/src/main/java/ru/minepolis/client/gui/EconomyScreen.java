@@ -1393,6 +1393,7 @@ public final class EconomyScreen extends Screen {
                         cosmeticRarityFilter = relative;
                         cosmeticScroll = 0;
                         selectedCosmeticId = null;
+                        EconomyClientState.setCosmeticAction(null, null);
                     }
                     return true;
                 }
@@ -1403,7 +1404,10 @@ public final class EconomyScreen extends Screen {
                         && mouseX >= shopX + 8 && mouseX < shopX + 196) {
                     int row = (int) ((mouseY - (shopY + 30)) / 35);
                     int index = cosmeticScroll + row;
-                    if (row >= 0 && row < 6 && index < filtered.size()) selectedCosmeticId = filtered.get(index).id();
+                    if (row >= 0 && row < 6 && index < filtered.size()) {
+                        selectedCosmeticId = filtered.get(index).id();
+                        EconomyClientState.setCosmeticAction(null, null);
+                    }
                     return true;
                 }
                 EconomyMessage.CosmeticEntry selected = selectedCosmetic();
