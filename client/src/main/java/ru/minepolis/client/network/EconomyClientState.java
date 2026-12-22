@@ -31,9 +31,24 @@ public final class EconomyClientState {
     private static List<EconomyMessage.ContractEntry> contracts = List.of();
     private static int contractFilter;
     private static String contractOperationCode;
+    private static MetroStatus metroStatus = MetroStatus.IDLE;
+    private static List<EconomyMessage.MetroLineEntry> metroLines = List.of();
+    private static List<EconomyMessage.MetroStationEntry> metroStations = List.of();
+    private static String metroError;
 
 
     private EconomyClientState() { }
+    public static void setMetroLoading() { metroStatus = MetroStatus.LOADING; metroError = null; }
+    public static void setMetro(EconomyMessage.MetroResponse response) {
+        metroLines = List.copyOf(response.lines()); metroStations = List.copyOf(response.stations());
+        metroStatus = MetroStatus.READY; metroError = null;
+    }
+    public static void setMetroError(String code) { metroStatus = MetroStatus.ERROR; metroError = code; }
+    public static MetroStatus metroStatus() { return metroStatus; }
+    public static List<EconomyMessage.MetroLineEntry> metroLines() { return metroLines; }
+    public static List<EconomyMessage.MetroStationEntry> metroStations() { return metroStations; }
+    public static String metroError() { return metroError; }
+
     public static void setLoading() { status = Status.LOADING; balance = null; errorCode = null; }
     public static void setBalance(BigDecimal value, String name, String symbol, int places) {
         balance = value; currencyName = name; currencySymbol = symbol; decimalPlaces = places;
@@ -106,6 +121,7 @@ public final class EconomyClientState {
         bankStatus = BankStatus.IDLE; bankBalance = null;
         bankOperationStatus = BankOperationStatus.IDLE; bankOperationCode = null; bankOperationAmount = null;
         contracts = List.of(); contractsStatus = ContractsStatus.IDLE; contractFilter = 0; contractOperationCode = null;
+        metroLines = List.of(); metroStations = List.of(); metroStatus = MetroStatus.IDLE; metroError = null;
     }
 
     public static void setContractsLoading(int filter) {
@@ -144,6 +160,7 @@ public final class EconomyClientState {
     public static BankOperationStatus bankOperationStatus() { return bankOperationStatus; }
     public static String bankOperationCode() { return bankOperationCode; }
     public static String bankOperationAmount() { return bankOperationAmount; }
+    public enum MetroStatus { IDLE, LOADING, READY, ERROR }
     public enum ContractsStatus { IDLE, LOADING, READY, ERROR }
     public enum BankStatus { IDLE, LOADING, READY, ERROR }
     public enum BankOperationStatus { IDLE, PENDING, SUCCESS, ERROR }

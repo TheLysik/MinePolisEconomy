@@ -83,6 +83,10 @@ public final class EconomyScreen extends Screen {
     private String contractTitle = "";
     private String contractDescription = "";
     private String contractReward = "";
+    private int metroPanX;
+    private int metroPanY;
+    private float metroZoom = 1.0F;
+    private boolean metroDragging;
 
     public EconomyScreen() {
         super(Component.literal("MinePolis"));
@@ -150,6 +154,8 @@ public final class EconomyScreen extends Screen {
 
         if (activeSection == 0) {
             renderBalanceOverview(graphics, contentX, contentY + 46, contentRight, uiMouseX, uiMouseY);
+        } else if (activeSection == 5) {
+            renderMetro(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 6) {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 1) {
@@ -532,6 +538,55 @@ public final class EconomyScreen extends Screen {
         };
     }
 
+    private void renderMetro(GuiGraphics graphics, int x, int y, int right, int bottom) {
+        int cardBottom = bottom - 16;
+        graphics.fill(x, y, right, cardBottom, 0xFF050505);
+        drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
+        EconomyClientState.MetroStatus status = EconomyClientState.metroStatus();
+        if (status == EconomyClientState.MetroStatus.LOADING) {
+            graphics.drawString(font, "ЗАГРУЗКА СХЕМЫ МЕТРО...", x + 12, y + 12, ACCENT_COLOR);
+            return;
+        }
+        if (status == EconomyClientState.MetroStatus.ERROR) {
+            graphics.drawString(font, "СХЕМА МЕТРО НЕДОСТУПНА", x + 12, y + 12, 0xFFFF7777);
+            graphics.drawString(font, "Код ошибки: " + EconomyClientState.metroError(), x + 12, y + 32, MUTED_COLOR);
+            return;
+        }
+        List<EconomyMessage.MetroLineEntry> lines = EconomyClientState.metroLines();
+        List<EconomyMessage.MetroStationEntry> stations = EconomyClientState.metroStations();
+        if (lines.isEmpty()) {
+            graphics.drawString(font, "МЕТРО ЕЩЁ НЕ НАСТРОЕНО", x + 14, y + 20, ACCENT_COLOR);
+            graphics.drawString(font, "Администратор может создать ветки командой /metro help.",
+                    x + 14, y + 42, MUTED_COLOR);
+            return;
+        }
+
+        int legendX = x + 12;
+        int legendY = y + 9;
+        int visibleLegend = Math.min(3, lines.size());
+        for (int i = 0; i < visibleLegend; i++) {
+            EconomyMessage.MetroLineEntry line = lines.get(i);
+            graphics.fill(legendX, legendY + 5, legendX + 18, legendY + 8, 0xFF000000 | line.color());
+            String label = font.plainSubstrByWidth(line.name(), 92)
+                    + ("VERTICAL".equals(line.orientation()) ? " ↕" : " ↔");
+            graphics.drawString(font, label, legendX + 24, legendY + 1, TEXT_COLOR);
+            legendX += 34 + font.width(label) + 12;
+        }
+        if (lines.size() > visibleLegend)
+            graphics.drawString(font, "+" + (lines.size() - visibleLegend) + " веток",
+                    Math.min(legendX, right - 58), legendY + 1, MUTED_COLOR);
+        graphics.drawString(font, "ПЕРЕТАСКИВАЙТЕ КАРТУ МЫШЬЮ  •  КОЛЕСО — МАСШТАБ",
+                x + 12, y + 25, MUTED_COLOR);
+        MetroMapRenderer.render(graphics, font, lines, stations,
+                metroMapLeft(), metroMapTop(), metroMapRight(), metroMapBottom(),
+                metroPanX, metroPanY, metroZoom);
+    }
+
+    private int metroMapLeft() { return left + SIDEBAR_WIDTH + 18 + 10; }
+    private int metroMapTop() { return top + 65 + 46 + 44; }
+    private int metroMapRight() { return left + panelWidth - 18 - 10; }
+    private int metroMapBottom() { return top + panelHeight - 16 - 12; }
+
     private void renderSectionPlaceholder(
             GuiGraphics graphics, int x, int y, int right, int bottom) {
         int cardBottom = Math.min(y + 104, bottom - 38);
@@ -542,10 +597,7 @@ public final class EconomyScreen extends Screen {
         graphics.drawString(font, "Этот раздел готовится к запуску.",
                 x + 14, y + 42, TEXT_COLOR);
 
-        if (activeSection == 7) {
-            graphics.drawString(font, "СХЕМА МЕТРО",
-                    x + 14, y + 78, TEXT_COLOR);
-        }
+
     }
 
 
@@ -824,7 +876,8 @@ public final class EconomyScreen extends Screen {
             int right = left + panelWidth;
             if (mouseY >= top + 9 && mouseY < top + 33) {
                 if (mouseX >= right - 66 && mouseX < right - 42) {
-                    if (activeSection == 6) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
+                    if (activeSection == 5) EconomyClientNetwork.requestMetro();
+                    else if (activeSection == 6) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
@@ -838,6 +891,12 @@ public final class EconomyScreen extends Screen {
             }
 
 
+            if (activeSection == 5 && mouseX >= metroMapLeft() && mouseX < metroMapRight()
+                    && mouseY >= metroMapTop() && mouseY < metroMapBottom()) {
+                metroDragging = true;
+                return true;
+            }
+
             int navX = left + 10;
             int navY = top + 53;
             int navWidth = SIDEBAR_WIDTH - 20;
@@ -848,6 +907,7 @@ public final class EconomyScreen extends Screen {
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
                     if (activeSection == 2 && index != 2) bankAmountFocused = false;
                     activeSection = index;
+                    if (activeSection == 5) EconomyClientNetwork.requestMetro();
                     if (activeSection == 6) EconomyClientNetwork.requestHistory(0);
                     if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
                     if (activeSection == 2) {
@@ -885,7 +945,7 @@ public final class EconomyScreen extends Screen {
                             activeSection = switch (i) {
                                 case 0 -> 1;
                                 case 1 -> 2;
-                                default -> 8;
+                                default -> 6;
                             };
                             if (activeSection == 1) {
                                 EconomyClientNetwork.requestPlayers();
@@ -1083,6 +1143,41 @@ public final class EconomyScreen extends Screen {
 
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (activeSection == 5 && metroDragging && button == 0) {
+            float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
+            metroPanX += (int) Math.round(dragX / scale);
+            metroPanY += (int) Math.round(dragY / scale);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && metroDragging) {
+            metroDragging = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (activeSection == 5) {
+            float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
+            double uiX = width / 2.0 + (mouseX - width / 2.0) / scale;
+            double uiY = height / 2.0 + (mouseY - height / 2.0) / scale;
+            if (uiX >= metroMapLeft() && uiX < metroMapRight()
+                    && uiY >= metroMapTop() && uiY < metroMapBottom()) {
+                metroZoom = Math.max(0.55F, Math.min(3.0F, metroZoom * (verticalAmount > 0 ? 1.12F : 0.89F)));
+                return true;
+            }
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     private float getAnimationProgress() {

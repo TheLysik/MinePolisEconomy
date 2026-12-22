@@ -144,6 +144,32 @@ class EconomyProtocolTest {
         assertEquals(operation, EconomyProtocol.decode(EconomyProtocol.encode(operation)));
     }
 
+
+    @Test
+    void metroSchemeRoundTripsWithCyrillicNamesAndTransfers() {
+        EconomyMessage.MetroResponse expected = new EconomyMessage.MetroResponse(
+                List.of(new EconomyMessage.MetroLineEntry("red", "Красная линия", 0xE84A5F),
+                        new EconomyMessage.MetroLineEntry("blue", "Синяя линия", 0x3977D5)),
+                List.of(new EconomyMessage.MetroStationEntry("red", "central", "Центральная", 500, 500, 1),
+                        new EconomyMessage.MetroStationEntry("blue", "central", "Центральная", 500, 500, 2),
+                        new EconomyMessage.MetroStationEntry("red", "park", "Парк", 750, 250, 2)));
+        assertEquals(expected, EconomyProtocol.decode(EconomyProtocol.encode(expected)));
+    }
+
+    @Test
+    void metroPayloadSupportsLargeButBoundedMaps() {
+        List<EconomyMessage.MetroStationEntry> stations = new java.util.ArrayList<>();
+        for (int i = 0; i < 256; i++) {
+            stations.add(new EconomyMessage.MetroStationEntry("line", "station_" + i,
+                    "Станция " + i, i * 3, i * 3, i));
+        }
+        EconomyMessage.MetroResponse expected = new EconomyMessage.MetroResponse(
+                List.of(new EconomyMessage.MetroLineEntry("line", "Главная линия", 0x55AAFF)), stations);
+        byte[] encoded = EconomyProtocol.encode(expected);
+        assertTrue(encoded.length <= EconomyProtocol.MAX_MESSAGE_SIZE);
+        assertEquals(expected, EconomyProtocol.decode(encoded));
+    }
+
     @Test
     void errorResponseRoundTrips() {
         EconomyMessage.ErrorResponse expected = new EconomyMessage.ErrorResponse("account_unavailable");

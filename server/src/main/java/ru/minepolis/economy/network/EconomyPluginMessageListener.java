@@ -32,7 +32,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
     private static final long REQUEST_COOLDOWN_NANOS = 500_000_000L;
     private static final int HISTORY_PAGE_SIZE = 10;
     private final MinePolisEconomy plugin;
-    private final ConcurrentHashMap<UUID, Long> lastRequests = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<RequestKey, Long> lastRequests = new ConcurrentHashMap<>();
 
     public EconomyPluginMessageListener(MinePolisEconomy plugin) { this.plugin = plugin; }
 
@@ -54,12 +54,14 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 && !(decoded instanceof EconomyMessage.RequestBankOperation)
                 && !(decoded instanceof EconomyMessage.RequestContracts)
                 && !(decoded instanceof EconomyMessage.RequestCreateContract)
-                && !(decoded instanceof EconomyMessage.RequestContractAction)) return;
+                && !(decoded instanceof EconomyMessage.RequestContractAction)
+                && !(decoded instanceof EconomyMessage.RequestMetro)) return;
 
         UUID playerId = player.getUniqueId();
         long now = System.nanoTime();
+        RequestKey requestKey = new RequestKey(playerId, decoded.getClass());
         AtomicBoolean accepted = new AtomicBoolean();
-        lastRequests.compute(playerId, (ignored, previous) -> {
+        lastRequests.compute(requestKey, (ignored, previous) -> {
             if (previous == null || now - previous >= REQUEST_COOLDOWN_NANOS) {
                 accepted.set(true);
                 return now;
@@ -75,7 +77,17 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         try { service = plugin.getAccountService(); }
         catch (IllegalStateException exception) { sendError(player, "database_not_ready"); return; }
 
-        if (decoded instanceof EconomyMessage.RequestBalance) {
+        if (decoded instanceof EconomyMessage.RequestMetro) {
+            try {
+                plugin.getMetroRepository().load().whenComplete((snapshot, error) -> runOnMainThread(() -> {
+                    if (error != null || snapshot == null) {
+                        if (error != null) plugin.getLogger().log(Level.WARNING, "Could not load metro scheme.", error);
+                        sendError(player, "metro_unavailable");
+                    } else sendResponse(player, EconomyProtocol.encode(
+                            new EconomyMessage.MetroResponse(snapshot.lines(), snapshot.stations())));
+                }));
+            } catch (IllegalStateException exception) { sendError(player, "metro_not_ready"); }
+        } else if (decoded instanceof EconomyMessage.RequestBalance) {
             service.getOrCreateAccount(playerId).whenComplete((account, error) -> {
                 if (error != null || account == null) {
                     if (error != null) plugin.getLogger().log(Level.WARNING, "Could not load account for " + playerId, error);
@@ -359,5 +371,10 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
     }
 
     @EventHandler
-    public void onPlayerQuit(PlayerQuitEvent event) { lastRequests.remove(event.getPlayer().getUniqueId()); }
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        lastRequests.keySet().removeIf(key -> key.playerId().equals(playerId));
+    }
+
+    private record RequestKey(UUID playerId, Class<?> requestType) { }
 }
