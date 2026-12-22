@@ -188,7 +188,7 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                                 .map(entry -> new EconomyMessage.RestrictedOfferEntry(entry.id(),
                                         entry.cosmeticId(), entry.title(), entry.description(), entry.rarity(),
                                         entry.price(), entry.totalSupply(), entry.soldCount(),
-                                        entry.status(), entry.ownedSerialNumber()))
+                                        entry.status(), entry.cosmeticOwned(), entry.ownedSerialNumber()))
                                 .toList();
                         sendResponse(player, EconomyProtocol.encode(
                                 new EconomyMessage.RestrictedOffersResponse(response)));
