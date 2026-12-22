@@ -572,6 +572,9 @@ public final class EconomyScreen extends Screen {
         if (mapBottom - mapTop < 50) mapTop = mapBottom - 50;
         drawBorder(graphics, mapLeft, mapTop, mapRight, mapBottom, 0xFF454545);
         java.util.Set<String> drawnLabels = new java.util.HashSet<>();
+        java.util.Map<String, Integer> stationLineCounts = new java.util.HashMap<>();
+        for (EconomyMessage.MetroStationEntry station : stations)
+            stationLineCounts.merge(station.id(), 1, Integer::sum);
         for (EconomyMessage.MetroLineEntry line : lines) {
             List<EconomyMessage.MetroStationEntry> route = stations.stream()
                     .filter(station -> station.lineId().equals(line.id()))
@@ -588,7 +591,7 @@ public final class EconomyScreen extends Screen {
         for (EconomyMessage.MetroStationEntry station : stations) {
             int sx = mapLeft + 8 + station.x() * (mapRight - mapLeft - 16) / 1000;
             int sy = mapTop + 8 + station.y() * (mapBottom - mapTop - 16) / 1000;
-            boolean transfer = stations.stream().filter(s -> s.id().equals(station.id())).count() > 1;
+            boolean transfer = stationLineCounts.getOrDefault(station.id(), 0) > 1;
             int radius = transfer ? 5 : 4;
             graphics.fill(sx - radius, sy - radius, sx + radius + 1, sy + radius + 1,
                     transfer ? 0xFFFFFFFF : 0xFF101010);
@@ -604,13 +607,13 @@ public final class EconomyScreen extends Screen {
     }
 
     private static void drawMetroLine(GuiGraphics graphics, int x1, int y1, int x2, int y2, int color) {
-        int steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-        if (steps == 0) return;
-        for (int i = 0; i <= steps; i++) {
-            int px = x1 + (x2 - x1) * i / steps;
-            int py = y1 + (y2 - y1) * i / steps;
-            graphics.fill(px - 1, py - 1, px + 2, py + 2, color);
-        }
+        // Two filled rectangles per segment keep rendering cheap even with a large map.
+        int left = Math.min(x1, x2);
+        int right = Math.max(x1, x2);
+        graphics.fill(left, y1 - 1, right + 1, y1 + 2, color);
+        int top = Math.min(y1, y2);
+        int bottom = Math.max(y1, y2);
+        graphics.fill(x2 - 1, top, x2 + 2, bottom + 1, color);
     }
 
     private void renderSectionPlaceholder(
