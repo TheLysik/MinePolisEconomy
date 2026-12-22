@@ -728,6 +728,7 @@ public final class EconomyScreen extends Screen {
                 case "ALREADY_OWNED" -> "У вас уже есть этот аксессуар.";
                 case "INSUFFICIENT_FUNDS" -> "Недостаточно Арконов.";
                 case "NOT_OWNED" -> "Сначала приобретите аксессуар.";
+                case "REFUND_FAILED" -> "Ошибка возврата! Обратитесь к администрации.";
                 default -> "Операция не выполнена: " + action;
             };
             drawText(graphics, message, previewX, actionY + 30,
@@ -782,6 +783,11 @@ public final class EconomyScreen extends Screen {
         drawBorder(graphics, x, y, right, bottom, color);
         drawBorder(graphics, x + 3, y + 3, right - 3, bottom - 3,
                 legendary ? 0xFFFFD88A : withAlpha(color, 170));
+        // Beveled inner edge: a lit top/left face and a shaded bottom/right face.
+        graphics.fill(x + 4, y + 4, right - 4, y + 6, withAlpha(color, 145));
+        graphics.fill(x + 4, y + 4, x + 6, bottom - 4, withAlpha(color, 110));
+        graphics.fill(x + 4, bottom - 6, right - 4, bottom - 4, withAlpha(0xFF000000, 180));
+        graphics.fill(right - 6, y + 4, right - 4, bottom - 4, withAlpha(0xFF000000, 180));
         if (legendary) {
             long tick = Util.getMillis() / 120L;
             for (int i = 0; i < 6; i++) {
