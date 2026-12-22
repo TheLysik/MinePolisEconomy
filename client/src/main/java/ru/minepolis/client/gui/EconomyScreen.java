@@ -1197,12 +1197,15 @@ public final class EconomyScreen extends Screen {
             double uiY = height / 2.0 + (mouseY - height / 2.0) / scale;
             int shopX = left + SIDEBAR_WIDTH + 18;
             int shopY = top + 65 + 46;
-            if (uiX >= shopX + 8 && uiX < shopX + 196
-                    && uiY >= shopY + 30 && uiY < shopY + 30 + 6 * 35) {
+            int shopRight = left + panelWidth - 18;
+            if (uiX >= shopX + 8 && uiX < shopRight - 8
+                    && uiY >= shopY + 30 && uiY < shopY + 30 + 3 * 70 + 2 * 6) {
                 List<EconomyMessage.CosmeticEntry> filtered = EconomyClientState.cosmetics().stream()
-                        .filter(item -> cosmeticRarityFilter == 0 || item.rarity().equals(rarityName(cosmeticRarityFilter)))
+                        .filter(item -> cosmeticRarityFilter == 0
+                                || item.rarity().equals(rarityName(cosmeticRarityFilter)))
                         .toList();
-                cosmeticScroll = Math.max(0, Math.min(Math.max(0, filtered.size() - 6),
+                int totalRows = (filtered.size() + 1) / 2;
+                cosmeticScroll = Math.max(0, Math.min(Math.max(0, totalRows - 3),
                         cosmeticScroll + (verticalAmount < 0 ? 1 : -1)));
                 return true;
             }
