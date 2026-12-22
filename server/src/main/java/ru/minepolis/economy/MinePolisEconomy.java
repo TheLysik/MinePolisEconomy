@@ -310,7 +310,7 @@ public final class MinePolisEconomy extends JavaPlugin {
                 sender.sendMessage("§cЦена или тираж указаны неверно.");
                 return true;
             }
-            offers.createOffer(args[2], price, supply).whenComplete((id, error) ->
+            offers.createOffer(args[2], price, supply, sender.getName()).whenComplete((id, error) ->
                     getServer().getScheduler().runTask(this, () -> {
                         if (error != null) {
                             getLogger().warning("Could not create restricted offer: " + error.getMessage());
@@ -356,7 +356,7 @@ public final class MinePolisEconomy extends JavaPlugin {
             sender.sendMessage("§cНеизвестное действие.");
             return true;
         }
-        offers.changeStatus(offerId, operation).whenComplete((changed, error) ->
+        offers.changeStatus(offerId, operation, sender.getName()).whenComplete((changed, error) ->
                 getServer().getScheduler().runTask(this, () -> {
                     if (error != null) {
                         getLogger().warning("Could not change restricted offer status: " + error.getMessage());
