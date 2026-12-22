@@ -54,7 +54,8 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 && !(decoded instanceof EconomyMessage.RequestBankOperation)
                 && !(decoded instanceof EconomyMessage.RequestContracts)
                 && !(decoded instanceof EconomyMessage.RequestCreateContract)
-                && !(decoded instanceof EconomyMessage.RequestContractAction)) return;
+                && !(decoded instanceof EconomyMessage.RequestContractAction)
+                && !(decoded instanceof EconomyMessage.RequestMetro)) return;
 
         UUID playerId = player.getUniqueId();
         long now = System.nanoTime();
@@ -75,7 +76,17 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         try { service = plugin.getAccountService(); }
         catch (IllegalStateException exception) { sendError(player, "database_not_ready"); return; }
 
-        if (decoded instanceof EconomyMessage.RequestBalance) {
+        if (decoded instanceof EconomyMessage.RequestMetro) {
+            try {
+                plugin.getMetroRepository().load().whenComplete((snapshot, error) -> runOnMainThread(() -> {
+                    if (error != null || snapshot == null) {
+                        if (error != null) plugin.getLogger().log(Level.WARNING, "Could not load metro scheme.", error);
+                        sendError(player, "metro_unavailable");
+                    } else sendResponse(player, EconomyProtocol.encode(
+                            new EconomyMessage.MetroResponse(snapshot.lines(), snapshot.stations())));
+                }));
+            } catch (IllegalStateException exception) { sendError(player, "metro_not_ready"); }
+        } else if (decoded instanceof EconomyMessage.RequestBalance) {
             service.getOrCreateAccount(playerId).whenComplete((account, error) -> {
                 if (error != null || account == null) {
                     if (error != null) plugin.getLogger().log(Level.WARNING, "Could not load account for " + playerId, error);
