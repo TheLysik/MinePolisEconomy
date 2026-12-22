@@ -49,3 +49,18 @@ Artifacts are generated under each module's `build/libs` directory. GitHub Actio
 - The NeoForge client is presentation-only and cannot directly change account data.
 - Database work must not block the Paper main thread.
 - Client requests are validated on the server and identify the player through the authenticated connection, never through a client-supplied UUID.
+
+
+## Ограниченные предложения
+
+Ограниченные предложения используют существующий каталог косметики и таблицу владения аксессуарами. При покупке сервер в одной MySQL-транзакции списывает Арконы, резервирует экземпляр фиксированного тиража, записывает номер экземпляра и добавляет аксессуар в обычную коллекцию игрока. Повторная покупка и перепродажа не поддерживаются.
+
+Административные команды (право `minepolis.economy.admin`, по умолчанию OP):
+
+- `/mp offers create <cosmetic_id> <price> <supply>` — создать выпуск для существующего ID из `CosmeticCatalog`.
+- `/mp offers list` — список выпусков и их остатки.
+- `/mp offers disable <UUID>` — временно остановить продажи.
+- `/mp offers enable <UUID>` — возобновить остановленный выпуск.
+- `/mp offers archive <UUID>` — навсегда убрать выпуск из магазина.
+
+Тираж нельзя увеличить; распроданный или архивированный выпуск нельзя открыть повторно. Все административные изменения фиксируются в `minepolis_restricted_offer_admin_log`.

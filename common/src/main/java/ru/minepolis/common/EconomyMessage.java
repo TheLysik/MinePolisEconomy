@@ -34,7 +34,11 @@ public sealed interface EconomyMessage permits
         EconomyMessage.RequestCosmeticUnequip,
         EconomyMessage.CosmeticActionResponse,
         EconomyMessage.RequestCosmeticPlayers,
-        EconomyMessage.CosmeticPlayersResponse {
+        EconomyMessage.CosmeticPlayersResponse,
+        EconomyMessage.RequestRestrictedOffers,
+        EconomyMessage.RestrictedOffersResponse,
+        EconomyMessage.RequestBuyRestrictedOffer,
+        EconomyMessage.RestrictedOfferPurchaseResponse {
 
     record RequestBalance() implements EconomyMessage { }
 
@@ -286,6 +290,57 @@ public sealed interface EconomyMessage permits
         public CosmeticPlayersResponse {
             players = List.copyOf(Objects.requireNonNull(players, "players"));
             if (players.size() > 256) throw new IllegalArgumentException("Too many cosmetic players.");
+        }
+    }
+
+
+    record RequestRestrictedOffers() implements EconomyMessage { }
+
+    record RestrictedOfferEntry(UUID id, String cosmeticId, String title, String description,
+                                 String rarity, String price, int totalSupply, int soldCount,
+                                 String status, boolean cosmeticOwned, Integer ownedSerialNumber) {
+        public RestrictedOfferEntry {
+            Objects.requireNonNull(id, "id");
+            requireText(cosmeticId, 32, "cosmetic id");
+            requireText(title, 48, "offer title");
+            requireText(description, 120, "offer description");
+            requireText(rarity, 16, "offer rarity");
+            requireText(price, 32, "offer price");
+            requireText(status, 16, "offer status");
+            if (new BigDecimal(price).signum() <= 0)
+                throw new IllegalArgumentException("Offer price must be positive.");
+            if (totalSupply < 1 || soldCount < 0 || soldCount > totalSupply)
+                throw new IllegalArgumentException("Invalid restricted offer supply.");
+            if (ownedSerialNumber != null && (ownedSerialNumber < 1 || ownedSerialNumber > totalSupply))
+                throw new IllegalArgumentException("Invalid restricted offer serial number.");
+        }
+    }
+
+    record RestrictedOffersResponse(List<RestrictedOfferEntry> entries) implements EconomyMessage {
+        public RestrictedOffersResponse {
+            entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
+            if (entries.size() > 20) throw new IllegalArgumentException("Too many restricted offers.");
+        }
+    }
+
+    record RequestBuyRestrictedOffer(UUID offerId, UUID operationId) implements EconomyMessage {
+        public RequestBuyRestrictedOffer {
+            Objects.requireNonNull(offerId, "offerId");
+            Objects.requireNonNull(operationId, "operationId");
+        }
+    }
+
+    record RestrictedOfferPurchaseResponse(String status, UUID offerId,
+                                            Integer serialNumber, BigDecimal balance) implements EconomyMessage {
+        public RestrictedOfferPurchaseResponse {
+            requireText(status, 32, "purchase status");
+            Objects.requireNonNull(offerId, "offerId");
+            if (serialNumber != null && serialNumber < 1)
+                throw new IllegalArgumentException("Invalid purchase serial number.");
+            if (balance != null && balance.signum() < 0)
+                throw new IllegalArgumentException("Balance cannot be negative.");
+            if ("SUCCESS".equals(status) && (serialNumber == null || balance == null))
+                throw new IllegalArgumentException("Successful purchase requires serial and balance.");
         }
     }
 

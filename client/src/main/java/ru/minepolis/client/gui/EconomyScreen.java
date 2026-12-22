@@ -42,7 +42,7 @@ public final class EconomyScreen extends Screen {
         private static final int BORDER_COLOR = 0xFFFFFFFF;
     private static final int[] SECTION_COLORS = {
             0xFF65D6A0, 0xFF73B7FF, 0xFFFFC96B, 0xFFB99AFF, 0xFF65D6A0,
-            0xFFFFC96B, 0xFFB99AFF, 0xFFFFB45C, 0xFF73B7FF
+            0xFFFFC96B, 0xFFB99AFF, 0xFFFFB45C, 0xFF73B7FF, 0xFFFFD166
     };
     private static final int SIDEBAR_WIDTH = 164;
     private static final int NAV_ROW_HEIGHT = 27;
@@ -62,7 +62,8 @@ public final class EconomyScreen extends Screen {
             new Section("Схема метро", "Линии, станции и маршруты MinePolis.", "ГОРОД"),
             new Section("История операций", "Все поступления и расходы по счёту.", "ФИНАНСЫ"),
             new Section("Магазин аксессуаров", "Косметические эффекты для персонажа.", "КОЛЛЕКЦИЯ"),
-            new Section("Моя коллекция", "Ваши приобретённые аксессуары.", "КОЛЛЕКЦИЯ")
+            new Section("Моя коллекция", "Ваши приобретённые аксессуары.", "КОЛЛЕКЦИЯ"),
+            new Section("Ограниченные предложения", "Эксклюзивные аксессуары с фиксированным тиражом.", "КОЛЛЕКЦИЯ")
     );
 
     private int panelWidth;
@@ -95,6 +96,7 @@ public final class EconomyScreen extends Screen {
     private int cosmeticRarityFilter;
     private int cosmeticScroll;
     private String selectedCosmeticId;
+    private int restrictedOfferScroll;
 
     public EconomyScreen() {
         super(Component.literal("MinePolis"));
@@ -179,6 +181,8 @@ public final class EconomyScreen extends Screen {
             renderCosmetics(graphics, contentX, contentY + 46, contentRight, bottom, uiMouseX, uiMouseY);
         } else if (activeSection == 6) {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
+        } else if (activeSection == 9) {
+            renderRestrictedOffers(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 1) {
             renderTransfers(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 2) {
@@ -823,6 +827,97 @@ public final class EconomyScreen extends Screen {
         };
     }
 
+    private void renderRestrictedOffers(GuiGraphics graphics, int x, int y, int right, int bottom) {
+        int cardBottom = bottom - 16;
+        graphics.fill(x, y, right, cardBottom, 0xFF050505);
+        drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
+        graphics.drawString(font, "ЭКСКЛЮЗИВНЫЕ ВЫПУСКИ", x + 12, y + 8, 0xFFFFD166);
+
+        switch (EconomyClientState.restrictedOffersStatus()) {
+            case IDLE, LOADING -> {
+                drawCenteredText(graphics, "ЗАГРУЖАЕМ ПРЕДЛОЖЕНИЯ...", (x + right) / 2, y + 96, MUTED_COLOR);
+                return;
+            }
+            case ERROR -> {
+                drawCenteredText(graphics, "ПРЕДЛОЖЕНИЯ НЕДОСТУПНЫ", (x + right) / 2, y + 92, 0xFFFF8585);
+                drawCenteredText(graphics, EconomyClientState.restrictedOfferPurchaseStatus() == null
+                        ? "Проверьте соединение с сервером."
+                        : EconomyClientState.restrictedOfferPurchaseStatus(), (x + right) / 2, y + 110, MUTED_COLOR);
+                return;
+            }
+            case READY -> { }
+        }
+
+        List<EconomyMessage.RestrictedOfferEntry> offers = EconomyClientState.restrictedOffers();
+        if (offers.isEmpty()) {
+            drawCenteredText(graphics, "ПОКА НЕТ ОГРАНИЧЕННЫХ ПРЕДЛОЖЕНИЙ",
+                    (x + right) / 2, y + 96, MUTED_COLOR);
+            return;
+        }
+
+        int visible = Math.min(3, offers.size());
+        restrictedOfferScroll = Math.max(0, Math.min(restrictedOfferScroll, Math.max(0, offers.size() - visible)));
+        for (int row = 0; row < visible; row++) {
+            EconomyMessage.RestrictedOfferEntry offer = offers.get(restrictedOfferScroll + row);
+            int cardY = y + 27 + row * 62;
+            int cardRight = right - 8;
+            graphics.fill(x + 5, cardY, cardRight, cardY + 56, 0xFF080808);
+            drawBorder(graphics, x + 5, cardY, cardRight, cardY + 56, 0xFF777777);
+            int rarityColor = switch (offer.rarity()) {
+                case "RARE" -> 0xFF73B7FF;
+                case "EPIC" -> 0xFFB99AFF;
+                case "LEGENDARY" -> 0xFFFFD166;
+                default -> 0xFFB0B5BE;
+            };
+            graphics.renderItem(cosmeticIcon(offer.cosmeticId()), x + 10, cardY + 10);
+            graphics.drawString(font, trimContractText(offer.title(), 27),
+                    x + 34, cardY + 6, TEXT_COLOR);
+            graphics.drawString(font, trimContractText(offer.description(), 38),
+                    x + 34, cardY + 21, MUTED_COLOR);
+            int remaining = Math.max(0, offer.totalSupply() - offer.soldCount());
+            String stock = rarityLabel(offer.rarity()) + " · ОСТАЛОСЬ " + remaining + "/" + offer.totalSupply();
+            graphics.drawString(font, trimContractText(stock, 34), x + 34, cardY + 39, rarityColor);
+
+            int buttonX = right - 112;
+            boolean owned = offer.cosmeticOwned();
+            boolean active = "ACTIVE".equals(offer.status()) && remaining > 0 && !owned;
+            String label = offer.ownedSerialNumber() != null ? "КУПЛЕНО #" + offer.ownedSerialNumber()
+                    : owned ? "УЖЕ ЕСТЬ"
+                    : remaining == 0 || "SOLD_OUT".equals(offer.status()) ? "РАСПРОДАНО"
+                    : "ACTIVE".equals(offer.status()) ? "КУПИТЬ"
+                    : "НЕДОСТУПНО";
+            graphics.drawString(font, offer.price() + " " + EconomyClientState.currencySymbol(),
+                    buttonX + 3, cardY + 7, 0xFFFFD166);
+            drawContractButton(graphics, buttonX, cardY + 29, 98, 21, label, active,
+                    0, 0, active ? 0xFFFFD166 : MUTED_COLOR);
+        }
+
+        if (offers.size() > visible) {
+            graphics.drawString(font, "ПРЕДЛОЖЕНИЕ " + (restrictedOfferScroll + 1) + "–"
+                    + (restrictedOfferScroll + visible) + " ИЗ " + offers.size()
+                    + " · КОЛЕСО МЫШИ ДЛЯ ПРОКРУТКИ", x + 12, cardBottom - 13, MUTED_COLOR);
+        }
+        String result = EconomyClientState.restrictedOfferPurchaseStatus();
+        if (result != null && !"SUCCESS".equals(result) && !"PENDING".equals(result)
+                && EconomyClientState.restrictedOffersStatus() == EconomyClientState.RestrictedOffersStatus.READY) {
+            String message = switch (result) {
+                case "INSUFFICIENT_FUNDS" -> "Недостаточно Арконов.";
+                case "ALREADY_OWNED" -> "Этот аксессуар уже есть в коллекции.";
+                case "SOLD_OUT" -> "Тираж закончился.";
+                case "UNAVAILABLE" -> "Предложение временно недоступно.";
+                case "NOT_FOUND" -> "Предложение не найдено.";
+                case "request_cooldown" -> "Подождите немного и повторите попытку.";
+                default -> "Не удалось выполнить покупку.";
+            };
+            graphics.drawString(font, message, x + 12, cardBottom - 26, 0xFFFF8585);
+        } else if ("SUCCESS".equals(result)) {
+            graphics.drawString(font, "ПОКУПКА УСПЕШНА · ЭКЗЕМПЛЯР №"
+                    + EconomyClientState.restrictedOfferSerial(), x + 12, cardBottom - 26, 0xFF65D6A0);
+        } else if ("PENDING".equals(result)) {
+            graphics.drawString(font, "ОБРАБАТЫВАЕМ ПОКУПКУ...", x + 12, cardBottom - 26, MUTED_COLOR);
+        }
+    }
+
     private void renderSectionPlaceholder(
             GuiGraphics graphics, int x, int y, int right, int bottom) {
         int cardBottom = Math.min(y + 112, bottom - 38);
@@ -1145,6 +1240,7 @@ public final class EconomyScreen extends Screen {
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
                     else if (activeSection == 7 || activeSection == 8) EconomyClientNetwork.requestCosmetics();
+                    else if (activeSection == 9) EconomyClientNetwork.requestRestrictedOffers();
                     else EconomyClientNetwork.requestBalance();
                     return true;
                 }
@@ -1174,6 +1270,10 @@ public final class EconomyScreen extends Screen {
                     if (activeSection == 5) EconomyClientNetwork.requestMetro();
                     if (activeSection == 6) EconomyClientNetwork.requestHistory(0);
                     if (activeSection == 7 || activeSection == 8) EconomyClientNetwork.requestCosmetics();
+                    if (activeSection == 9) {
+                        restrictedOfferScroll = 0;
+                        EconomyClientNetwork.requestRestrictedOffers();
+                    }
                     if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
                     if (activeSection == 2) {
                         bankAmount = "";
@@ -1388,6 +1488,29 @@ public final class EconomyScreen extends Screen {
                 return true;
             }
 
+            if (activeSection == 9) {
+                int offerX = left + SIDEBAR_WIDTH + 18;
+                int offerY = top + 65 + 46;
+                int offerRight = right - 18;
+                List<EconomyMessage.RestrictedOfferEntry> offers = EconomyClientState.restrictedOffers();
+                for (int row = 0; row < 3; row++) {
+                    int index = restrictedOfferScroll + row;
+                    if (index >= offers.size()) break;
+                    int cardY = offerY + 27 + row * 62;
+                    if (mouseY >= cardY + 29 && mouseY < cardY + 50
+                            && mouseX >= offerRight - 112 && mouseX < offerRight - 14) {
+                        EconomyMessage.RestrictedOfferEntry offer = offers.get(index);
+                        if (!offer.cosmeticOwned() && "ACTIVE".equals(offer.status())
+                                && offer.soldCount() < offer.totalSupply()
+                                && !"PENDING".equals(EconomyClientState.restrictedOfferPurchaseStatus())) {
+                            EconomyClientNetwork.buyRestrictedOffer(offer.id());
+                        }
+                        return true;
+                    }
+                }
+                return true;
+            }
+
             if (activeSection == 7 || activeSection == 8) {
                 int shopX = left + SIDEBAR_WIDTH + 18;
                 int shopY = top + 65 + 46;
@@ -1492,6 +1615,21 @@ public final class EconomyScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (activeSection == 9) {
+            float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
+            double uiX = width / 2.0 + (mouseX - width / 2.0) / scale;
+            double uiY = height / 2.0 + (mouseY - height / 2.0) / scale;
+            int offerX = left + SIDEBAR_WIDTH + 18;
+            int offerY = top + 65 + 46;
+            int offerRight = left + panelWidth - 18;
+            int offerBottom = top + panelHeight - 16;
+            if (uiX >= offerX && uiX < offerRight && uiY >= offerY + 27 && uiY < offerBottom - 28) {
+                int count = EconomyClientState.restrictedOffers().size();
+                restrictedOfferScroll = Math.max(0, Math.min(Math.max(0, count - 3),
+                        restrictedOfferScroll + (verticalAmount < 0 ? 1 : -1)));
+                return true;
+            }
+        }
         if (activeSection == 7 || activeSection == 8) {
             float scale = getLayoutScale() * (0.001F + 0.999F * getAnimationProgress());
             double uiX = width / 2.0 + (mouseX - width / 2.0) / scale;

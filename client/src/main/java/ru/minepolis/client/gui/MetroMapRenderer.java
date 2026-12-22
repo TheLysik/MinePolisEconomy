@@ -27,6 +27,10 @@ final class MetroMapRenderer {
         g.fill(left, top, left + 1, bottom, 0xFF555B65);
         g.fill(right - 1, top, right, bottom, 0xFF555B65);
 
+        // Clip every map primitive, including labels, circles, the central hub and future stations.
+        // Clipping the whole viewport is safer than relying on each renderer to clamp its own geometry.
+        g.enableScissor(left + 1, top + 1, right - 1, bottom - 1);
+        try {
         float unit = Math.min((right - left - 36) / 1000.0F, (bottom - top - 36) / 600.0F) * zoom;
         float cx = (left + right) / 2.0F + panX;
         float cy = (top + bottom) / 2.0F + panY;
@@ -109,6 +113,9 @@ final class MetroMapRenderer {
         circle(g, centerX, centerY, 2, 0xFF090D14);
         String centerLabel = "ЦЕНТР";
         g.drawString(font, centerLabel, centerX - font.width(centerLabel) / 2, centerY + 19, 0xFFFFD166, true);
+        } finally {
+            g.disableScissor();
+        }
     }
 
     private static float mapX(int x, float center, float unit) { return center + (x - 500) * unit; }
