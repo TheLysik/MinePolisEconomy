@@ -170,7 +170,8 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         final CosmeticRepository repository;
         try { repository = plugin.getCosmeticRepository(); }
         catch (IllegalStateException exception) { if (!broadcast) sendError(requester, "cosmetics_not_ready"); return; }
-        repository.findAllEquipped().whenComplete((snapshot, error) -> runOnMainThread(() -> {
+        repository.findEquippedForPlayers(plugin.getServer().getOnlinePlayers().stream()
+                .map(Player::getUniqueId).toList()).whenComplete((snapshot, error) -> runOnMainThread(() -> {
             if (error != null || snapshot == null) {
                 if (error != null) plugin.getLogger().log(Level.WARNING, "Could not sync equipped cosmetics.", error);
                 if (!broadcast) sendError(requester, "cosmetics_unavailable");
