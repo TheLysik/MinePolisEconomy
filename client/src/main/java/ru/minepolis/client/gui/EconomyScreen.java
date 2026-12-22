@@ -551,9 +551,9 @@ public final class EconomyScreen extends Screen {
         }
         List<EconomyMessage.MetroLineEntry> lines = EconomyClientState.metroLines();
         List<EconomyMessage.MetroStationEntry> stations = EconomyClientState.metroStations();
-        if (lines.isEmpty() || stations.isEmpty()) {
+        if (lines.isEmpty()) {
             graphics.drawString(font, "МЕТРО ЕЩЁ НЕ НАСТРОЕНО", x + 14, y + 18, ACCENT_COLOR);
-            graphics.drawString(font, "Администратор может создать ветки и станции командой /metro help.",
+            graphics.drawString(font, "Администратор может создать ветки командой /metro help.",
                     x + 14, y + 39, MUTED_COLOR);
             return;
         }
@@ -571,6 +571,13 @@ public final class EconomyScreen extends Screen {
         int mapBottom = cardBottom - 12;
         if (mapBottom - mapTop < 50) mapTop = mapBottom - 50;
         drawBorder(graphics, mapLeft, mapTop, mapRight, mapBottom, 0xFF454545);
+        if (stations.isEmpty()) {
+            graphics.drawString(font, "ВЕТКИ СОЗДАНЫ — СТАНЦИИ ЕЩЁ НЕ ДОБАВЛЕНЫ",
+                    mapLeft + 12, mapTop + 14, MUTED_COLOR);
+            graphics.drawString(font, "Добавьте первую станцию командой /metro station add.",
+                    mapLeft + 12, mapTop + 30, MUTED_COLOR);
+            return;
+        }
         java.util.Set<String> drawnLabels = new java.util.HashSet<>();
         java.util.Map<String, Integer> stationLineCounts = new java.util.HashMap<>();
         for (EconomyMessage.MetroStationEntry station : stations)
