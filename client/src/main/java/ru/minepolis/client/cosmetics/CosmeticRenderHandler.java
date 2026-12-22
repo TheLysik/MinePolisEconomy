@@ -130,7 +130,7 @@ public final class CosmeticRenderHandler {
         if (cached != null && cached.accessoryId().equals(accessoryId)) return cached.entity();
 
         EntityType<?> type = petType(accessoryId);
-        Entity pet = type.create(level).orElse(null);
+        Entity pet = type.create(level);
         if (pet == null) return null;
         if (pet instanceof Mob mob) {
             mob.setNoAi(true);
