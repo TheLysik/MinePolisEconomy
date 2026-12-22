@@ -188,11 +188,17 @@ public sealed interface EconomyMessage permits
 
     record RequestMetro() implements EconomyMessage { }
 
-    record MetroLineEntry(String id, String name, int color) {
+    record MetroLineEntry(String id, String name, int color, String orientation) {
+        public MetroLineEntry(String id, String name, int color) {
+            this(id, name, color, "HORIZONTAL");
+        }
         public MetroLineEntry {
             requireText(id, 32, "line id");
             requireText(name, 48, "line name");
             if (color < 0 || color > 0xFFFFFF) throw new IllegalArgumentException("Invalid metro line color.");
+            orientation = Objects.requireNonNull(orientation, "orientation").toUpperCase(java.util.Locale.ROOT);
+            if (!orientation.equals("HORIZONTAL") && !orientation.equals("VERTICAL"))
+                throw new IllegalArgumentException("Invalid metro line orientation.");
         }
     }
 
