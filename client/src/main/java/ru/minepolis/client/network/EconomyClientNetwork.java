@@ -209,7 +209,6 @@ public final class EconomyClientNetwork {
         } else if (message instanceof EconomyMessage.RestrictedOfferPurchaseResponse response) {
             EconomyClientState.setRestrictedOfferPurchaseResult(response.status(), response.offerId(),
                     response.serialNumber(), response.balance());
-            if ("SUCCESS".equals(response.status())) requestCosmetics();
         } else if (message instanceof EconomyMessage.BalanceResponse response) {
             EconomyClientState.setBalance(response.balance(), response.currencyName(),
                     response.currencySymbol(), response.decimalPlaces());
