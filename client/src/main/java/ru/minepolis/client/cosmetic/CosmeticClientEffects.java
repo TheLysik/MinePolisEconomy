@@ -140,22 +140,29 @@ public final class CosmeticClientEffects {
             PETS.put(player.getUUID(), pet);
         }
         pet.tickCount = player.tickCount;
-        pet.setYRot(player.getYRot());
-        float petHeadYaw = player.getYRot()
-                + (float) Math.sin((player.tickCount + event.getPartialTick()) * 0.07F) * 18.0F;
-        pet.setYHeadRot(petHeadYaw);
-        pet.setYBodyRot(player.getYRot());
+        net.minecraft.world.phys.Vec3 movement = player.getDeltaMovement();
+        boolean moving = movement.horizontalDistanceSqr() > 0.0025D;
+        float movementYaw = moving
+                ? (float) (Math.atan2(movement.z, movement.x) * (180.0D / Math.PI)) - 90.0F
+                : player.getYRot();
+        float idlePhase = (player.tickCount + event.getPartialTick()) * 0.075F;
+        pet.setYRot(movementYaw);
+        pet.setYBodyRot(movementYaw);
+        pet.setYHeadRot(movementYaw + (float) Math.sin(idlePhase) * (moving ? 7.0F : 20.0F));
 
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
-        // A small idle bob makes the companion feel alive while it follows the player.
+        // Small damped-looking idle motion keeps the companion from appearing rigid.
         double bob = Math.sin((player.tickCount + event.getPartialTick()) * 0.16D) * 0.035D;
-        // Render beside and slightly behind the player's right hip.
-        pose.translate(0.58D, (player.isCrouching() ? -0.18D : -0.38D) + bob, 0.42D);
+        double sideSway = Math.sin(idlePhase * 0.65D) * 0.045D;
+        double trailingOffset = moving ? 0.48D : 0.40D;
+        pose.translate(0.58D + sideSway,
+                (player.isCrouching() ? -0.18D : -0.38D) + bob,
+                trailingOffset);
         float scale = id.equals("spirit_fox") ? 0.92F : 0.82F;
         pose.scale(scale, scale, scale);
         minecraft.getEntityRenderDispatcher().render(pet, 0.0D, 0.0D, 0.0D,
-                player.getYRot(), event.getPartialTick(), pose, event.getMultiBufferSource(),
+                movementYaw, event.getPartialTick(), pose, event.getMultiBufferSource(),
                 event.getPackedLight());
         pose.popPose();
     }
