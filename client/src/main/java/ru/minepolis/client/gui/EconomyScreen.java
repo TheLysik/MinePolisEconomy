@@ -563,14 +563,18 @@ public final class EconomyScreen extends Screen {
 
         int legendX = x + 12;
         int legendY = y + 9;
-        for (EconomyMessage.MetroLineEntry line : lines) {
+        int visibleLegend = Math.min(3, lines.size());
+        for (int i = 0; i < visibleLegend; i++) {
+            EconomyMessage.MetroLineEntry line = lines.get(i);
             graphics.fill(legendX, legendY + 5, legendX + 18, legendY + 8, 0xFF000000 | line.color());
-            String label = line.name() + ("VERTICAL".equals(line.orientation()) ? "  ↕" : "  ↔");
-            graphics.drawString(font, font.plainSubstrByWidth(label, Math.max(24, right - legendX - 30)),
-                    legendX + 24, legendY + 1, TEXT_COLOR);
+            String label = font.plainSubstrByWidth(line.name(), 92)
+                    + ("VERTICAL".equals(line.orientation()) ? " ↕" : " ↔");
+            graphics.drawString(font, label, legendX + 24, legendY + 1, TEXT_COLOR);
             legendX += 34 + font.width(label) + 12;
-            if (legendX > right - 90) { legendX = x + 12; legendY += 15; }
         }
+        if (lines.size() > visibleLegend)
+            graphics.drawString(font, "+" + (lines.size() - visibleLegend) + " веток",
+                    Math.min(legendX, right - 58), legendY + 1, MUTED_COLOR);
         graphics.drawString(font, "ПЕРЕТАСКИВАЙТЕ КАРТУ МЫШЬЮ  •  КОЛЕСО — МАСШТАБ",
                 x + 12, y + 25, MUTED_COLOR);
         MetroMapRenderer.render(graphics, font, lines, stations,
