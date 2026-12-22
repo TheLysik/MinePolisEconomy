@@ -65,6 +65,7 @@ public final class MinePolisClient {
     private void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         EconomyClientState.reset();
         CosmeticsClientState.reset();
+        CosmeticRenderHandler.clearPetCache();
     }
 
     private void registerKeyMappings(RegisterKeyMappingsEvent event) {
