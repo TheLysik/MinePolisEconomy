@@ -39,7 +39,6 @@ public final class MinePolisClient {
         NeoForge.EVENT_BUS.addListener(this::onClientLoggingOut);
         NeoForge.EVENT_BUS.addListener(this::onClientLoggingIn);
         NeoForge.EVENT_BUS.addListener(CosmeticClientEffects::onClientTick);
-        NeoForge.EVENT_BUS.addListener(CosmeticClientEffects::onRenderPlayer);
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
