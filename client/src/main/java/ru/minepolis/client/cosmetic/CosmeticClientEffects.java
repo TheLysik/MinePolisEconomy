@@ -26,6 +26,7 @@ public final class CosmeticClientEffects {
     private static final double MAX_RENDER_DISTANCE_SQUARED = 48.0D * 48.0D;
     private static final Map<UUID, LivingEntity> PETS = new HashMap<>();
     private static int tick;
+    private static ClientLevel lastLevel;
 
     private CosmeticClientEffects() { }
 
@@ -35,7 +36,12 @@ public final class CosmeticClientEffects {
         Player viewer = minecraft.player;
         if (level == null || viewer == null) {
             PETS.clear();
+            lastLevel = null;
             return;
+        }
+        if (lastLevel != level) {
+            PETS.clear();
+            lastLevel = level;
         }
         tick++;
         if (tick % 3 != 0) return;
@@ -169,6 +175,7 @@ public final class CosmeticClientEffects {
 
     public static void clear() {
         PETS.clear();
+        lastLevel = null;
         tick = 0;
     }
 }
