@@ -17,6 +17,8 @@ import ru.minepolis.economy.account.BankOperationResult;
 import ru.minepolis.economy.account.TransferOperationResult;
 import ru.minepolis.economy.account.EconomyContract;
 import ru.minepolis.economy.account.ContractOperationResult;
+import ru.minepolis.common.CosmeticCatalog;
+import ru.minepolis.economy.cosmetic.CosmeticRepository;
 
 import java.math.BigDecimal;
 
@@ -55,7 +57,11 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 && !(decoded instanceof EconomyMessage.RequestContracts)
                 && !(decoded instanceof EconomyMessage.RequestCreateContract)
                 && !(decoded instanceof EconomyMessage.RequestContractAction)
-                && !(decoded instanceof EconomyMessage.RequestMetro)) return;
+                && !(decoded instanceof EconomyMessage.RequestMetro)
+                && !(decoded instanceof EconomyMessage.RequestCosmetics)
+                && !(decoded instanceof EconomyMessage.RequestCosmeticPurchase)
+                && !(decoded instanceof EconomyMessage.RequestCosmeticEquip)
+                && !(decoded instanceof EconomyMessage.RequestCosmeticUnequip)) return;
 
         UUID playerId = player.getUniqueId();
         long now = System.nanoTime();
@@ -77,7 +83,26 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         try { service = plugin.getAccountService(); }
         catch (IllegalStateException exception) { sendError(player, "database_not_ready"); return; }
 
-        if (decoded instanceof EconomyMessage.RequestMetro) {
+        if (decoded instanceof EconomyMessage.RequestCosmetics) {
+            handleCosmetics(player);
+        } else if (decoded instanceof EconomyMessage.RequestCosmeticPurchase request) {
+            handleCosmeticPurchase(player, request.cosmeticId(), service);
+        } else if (decoded instanceof EconomyMessage.RequestCosmeticEquip request) {
+            handleCosmeticEquip(player, request.cosmeticId());
+        } else if (decoded instanceof EconomyMessage.RequestCosmeticUnequip) {
+            try {
+                plugin.getCosmeticRepository().unequip(playerId).whenComplete((ignored, error) ->
+                        runOnMainThread(() -> {
+                            if (error != null) {
+                                plugin.getLogger().log(Level.WARNING, "Could not unequip cosmetic for " + playerId, error);
+                                sendCosmeticAction(player, "FAILED", null);
+                            } else {
+                                sendCosmeticAction(player, "UNEQUIPPED", null);
+                                handleCosmetics(player);
+                            }
+                        }));
+            } catch (IllegalStateException exception) { sendError(player, "cosmetics_not_ready"); }
+        } else if (decoded instanceof EconomyMessage.RequestMetro) {
             try {
                 plugin.getMetroRepository().load().whenComplete((snapshot, error) -> runOnMainThread(() -> {
                     if (error != null || snapshot == null) {
@@ -133,6 +158,104 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
     }
 
 
+
+
+    private void handleCosmetics(Player player) {
+        UUID playerId = player.getUniqueId();
+        final CosmeticRepository repository;
+        try { repository = plugin.getCosmeticRepository(); }
+        catch (IllegalStateException exception) { sendError(player, "cosmetics_not_ready"); return; }
+        repository.findOwned(playerId).thenCombine(repository.findEquipped(playerId),
+                (owned, equipped) -> new Object[]{owned, equipped.orElse(null)})
+                .whenComplete((result, error) -> runOnMainThread(() -> {
+                    if (error != null || result == null) {
+                        if (error != null) plugin.getLogger().log(Level.WARNING, "Could not load cosmetics for " + playerId, error);
+                        sendError(player, "cosmetics_unavailable");
+                        return;
+                    }
+                    @SuppressWarnings("unchecked")
+                    List<String> owned = (List<String>) result[0];
+                    String equipped = (String) result[1];
+                    List<EconomyMessage.CosmeticEntry> items = CosmeticCatalog.all().stream()
+                            .map(item -> new EconomyMessage.CosmeticEntry(item.id(), item.name(),
+                                    item.description(), item.rarity(), item.type(), item.model(), item.price()))
+                            .toList();
+                    sendResponse(player, EconomyProtocol.encode(new EconomyMessage.CosmeticsResponse(items, owned, equipped)));
+                }));
+    }
+
+    private void handleCosmeticPurchase(Player player, String cosmeticId, AccountService service) {
+        CosmeticCatalog.Item item = CosmeticCatalog.find(cosmeticId);
+        if (item == null) { sendCosmeticAction(player, "NOT_FOUND", cosmeticId); return; }
+        UUID playerId = player.getUniqueId();
+        final CosmeticRepository repository;
+        try { repository = plugin.getCosmeticRepository(); }
+        catch (IllegalStateException exception) { sendError(player, "cosmetics_not_ready"); return; }
+
+        repository.findOwned(playerId).thenAccept(owned -> {
+            if (owned.contains(cosmeticId)) {
+                sendCosmeticAction(player, "ALREADY_OWNED", cosmeticId);
+                handleCosmetics(player);
+                return;
+            }
+            service.withdraw(playerId, BigDecimal.valueOf(item.price()), playerId,
+                    "Покупка косметики: " + item.name()).whenComplete((withdrawal, withdrawError) -> {
+                if (withdrawError != null || withdrawal == null || !withdrawal.successful()) {
+                    runOnMainThread(() -> sendCosmeticAction(player,
+                            withdrawal != null && withdrawal.status().name().equals("INSUFFICIENT_FUNDS")
+                                    ? "INSUFFICIENT_FUNDS" : "PURCHASE_FAILED", cosmeticId));
+                    return;
+                }
+                repository.grantIfAbsent(playerId, cosmeticId).whenComplete((granted, grantError) -> {
+                    if (grantError != null || !Boolean.TRUE.equals(granted)) {
+                        service.deposit(playerId, BigDecimal.valueOf(item.price()), playerId,
+                                "Возврат за неуспешную покупку косметики").whenComplete((refund, refundError) ->
+                                runOnMainThread(() -> {
+                                    if (grantError != null)
+                                        plugin.getLogger().log(Level.SEVERE, "Cosmetic grant failed; purchase was refunded.", grantError);
+                                    sendCosmeticAction(player, grantError == null ? "ALREADY_OWNED" : "PURCHASE_FAILED", cosmeticId);
+                                    handleCosmetics(player);
+                                }));
+                        return;
+                    }
+                    runOnMainThread(() -> {
+                        sendCosmeticAction(player, "PURCHASED", cosmeticId);
+                        handleCosmetics(player);
+                    });
+                });
+            });
+        }).exceptionally(error -> {
+            plugin.getLogger().log(Level.WARNING, "Cosmetic purchase lookup failed for " + playerId, error);
+            sendCosmeticAction(player, "PURCHASE_FAILED", cosmeticId);
+            return null;
+        });
+    }
+
+    private void handleCosmeticEquip(Player player, String cosmeticId) {
+        if (CosmeticCatalog.find(cosmeticId) == null) {
+            sendCosmeticAction(player, "NOT_FOUND", cosmeticId);
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        try {
+            plugin.getCosmeticRepository().equip(playerId, cosmeticId).whenComplete((equipped, error) ->
+                    runOnMainThread(() -> {
+                        if (error != null) {
+                            plugin.getLogger().log(Level.WARNING, "Could not equip cosmetic for " + playerId, error);
+                            sendCosmeticAction(player, "FAILED", cosmeticId);
+                        } else if (!Boolean.TRUE.equals(equipped)) {
+                            sendCosmeticAction(player, "NOT_OWNED", cosmeticId);
+                        } else {
+                            sendCosmeticAction(player, "EQUIPPED", cosmeticId);
+                            handleCosmetics(player);
+                        }
+                    }));
+        } catch (IllegalStateException exception) { sendError(player, "cosmetics_not_ready"); }
+    }
+
+    private void sendCosmeticAction(Player player, String status, String cosmeticId) {
+        sendResponse(player, EconomyProtocol.encode(new EconomyMessage.CosmeticActionResponse(status, cosmeticId)));
+    }
 
     private void handleContractsList(Player player, int filter, AccountService service) {
         UUID playerId = player.getUniqueId();
