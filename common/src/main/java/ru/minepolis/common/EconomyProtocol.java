@@ -41,6 +41,8 @@ public final class EconomyProtocol {
     private static final int REQUEST_COSMETIC_EQUIP = 24;
     private static final int REQUEST_COSMETIC_UNEQUIP = 25;
     private static final int COSMETIC_ACTION_RESPONSE = 26;
+    private static final int REQUEST_COSMETIC_PLAYERS = 27;
+    private static final int COSMETIC_PLAYERS_RESPONSE = 28;
 
     private EconomyProtocol() { }
 
@@ -141,6 +143,14 @@ public final class EconomyProtocol {
                         writeString(out, entry.reason(), 240);
                         out.writeLong(entry.createdAtEpochMilli());
                     }
+                } else if (message instanceof EconomyMessage.RequestCosmeticPlayers) {
+                    out.writeByte(REQUEST_COSMETIC_PLAYERS);
+                } else if (message instanceof EconomyMessage.CosmeticPlayersResponse response) {
+                    out.writeByte(COSMETIC_PLAYERS_RESPONSE);
+                    out.writeShort(response.players().size());
+                    for (EconomyMessage.CosmeticPlayerEntry player : response.players()) {
+                        writeUuid(out, player.playerId()); writeString(out, player.cosmeticId(), 32);
+                    }
                 } else if (message instanceof EconomyMessage.RequestCosmetics) {
                     out.writeByte(REQUEST_COSMETICS);
                 } else if (message instanceof EconomyMessage.CosmeticsResponse response) {
@@ -200,6 +210,14 @@ public final class EconomyProtocol {
             int type = in.readUnsignedByte();
             EconomyMessage result = switch (type) {
                 case REQUEST_BALANCE -> new EconomyMessage.RequestBalance();
+                case REQUEST_COSMETIC_PLAYERS -> new EconomyMessage.RequestCosmeticPlayers();
+                case COSMETIC_PLAYERS_RESPONSE -> {
+                    int count = in.readUnsignedShort();
+                    if (count > 256) throw new IllegalArgumentException("Too many cosmetic players.");
+                    ArrayList<EconomyMessage.CosmeticPlayerEntry> players = new ArrayList<>(count);
+                    for (int i = 0; i < count; i++) players.add(new EconomyMessage.CosmeticPlayerEntry(readUuid(in), readString(in, 32)));
+                    yield new EconomyMessage.CosmeticPlayersResponse(players);
+                }
                 case REQUEST_COSMETICS -> new EconomyMessage.RequestCosmetics();
                 case COSMETICS_RESPONSE -> {
                     int count = in.readUnsignedByte();
