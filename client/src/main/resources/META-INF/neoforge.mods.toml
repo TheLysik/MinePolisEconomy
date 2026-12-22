@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="minepolis_client"
+version="0.1.0-SNAPSHOT"
+displayName="MinePolis Economy"
+authors="MinePolis"
+description='''Client interface and visual features for the MinePolis economy ecosystem.'''
+
+[[dependencies.minepolis_client]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.172,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.minepolis_client]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="CLIENT"

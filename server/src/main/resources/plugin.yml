@@ -1,0 +1,34 @@
+name: MinePolisEconomy
+version: 0.1.0-SNAPSHOT
+main: ru.minepolis.economy.MinePolisEconomy
+api-version: '1.21'
+author: MinePolis
+description: Server-side economy foundation for MinePolis.
+
+libraries:
+  - com.zaxxer:HikariCP:6.2.1
+  - com.mysql:mysql-connector-j:9.1.0
+
+commands:
+  minepolis:
+    description: Opens the MinePolis economy interface.
+    usage: /minepolis
+    aliases: [mp]
+
+  eco:
+    description: Player and admin economy commands.
+    usage: /eco
+    aliases: [economy, money]
+    permission: minepolis.economy.use
+
+  metro:
+    description: View and administer the MinePolis metro scheme.
+    usage: /metro help
+
+permissions:
+  minepolis.economy.use:
+    description: Allows players to view and transfer their own balance.
+    default: true
+  minepolis.economy.admin:
+    description: Allows managing other players' balances.
+    default: op
