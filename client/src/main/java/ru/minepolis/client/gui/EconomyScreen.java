@@ -692,7 +692,8 @@ public final class EconomyScreen extends Screen {
                 graphics.pose().pushPose();
                 graphics.pose().translate((previewX + previewRight) / 2.0F, previewY + 130.0F, 80.0F);
                 float rotation = (Util.getMillis() % 8000L) / 8000.0F * 360.0F;
-                graphics.pose().mulPose(Axis.ZP.rotationDegrees(rotation));
+                graphics.pose().mulPose(Axis.YP.rotationDegrees(rotation));
+                graphics.pose().mulPose(Axis.XP.rotationDegrees(-18.0F));
                 graphics.pose().scale(2.6F, 2.6F, 1.0F);
                 graphics.renderItem(model, -8, -8);
                 graphics.pose().popPose();
