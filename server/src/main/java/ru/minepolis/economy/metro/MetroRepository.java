@@ -67,8 +67,8 @@ public final class MetroRepository {
                         REFERENCES minepolis_metro_lines(line_id) ON DELETE CASCADE
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """);
-                seedDefaultLine(c, HORIZONTAL_MAIN, "Главная — горизонтальная", 0xE84A5F, "HORIZONTAL");
-                seedDefaultLine(c, VERTICAL_MAIN, "Главная — вертикальная", 0x438BE8, "VERTICAL");
+                seedDefaultLine(c, HORIZONTAL_MAIN, "Главная — горизонтальная", 0x9E9E9E, "HORIZONTAL");
+                seedDefaultLine(c, VERTICAL_MAIN, "Главная — вертикальная", 0x9E9E9E, "VERTICAL");
                 seedCenter(c, HORIZONTAL_MAIN);
                 seedCenter(c, VERTICAL_MAIN);
             } catch (Exception e) { throw new IllegalStateException("Could not initialize metro schema.", e); }
@@ -77,7 +77,8 @@ public final class MetroRepository {
 
     private static void seedDefaultLine(Connection c, String id, String name, int color, String orientation) throws Exception {
         try (PreparedStatement ps = c.prepareStatement(
-                "INSERT IGNORE INTO minepolis_metro_lines(line_id,name,color,orientation) VALUES(?,?,?,?)")) {
+                "INSERT INTO minepolis_metro_lines(line_id,name,color,orientation) VALUES(?,?,?,?) " +
+                "ON DUPLICATE KEY UPDATE name=VALUES(name),color=VALUES(color),orientation=VALUES(orientation)")) {
             ps.setString(1, id); ps.setString(2, name); ps.setInt(3, color); ps.setString(4, orientation);
             ps.executeUpdate();
         }
