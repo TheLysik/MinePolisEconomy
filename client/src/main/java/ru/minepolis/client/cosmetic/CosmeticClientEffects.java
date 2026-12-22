@@ -113,8 +113,13 @@ public final class CosmeticClientEffects {
         if (minecraft.level == null || minecraft.player == null
                 || player.distanceToSqr(minecraft.player) > MAX_RENDER_DISTANCE_SQUARED) return;
 
-        LivingEntity pet = PETS.computeIfAbsent(player.getUUID(), ignored -> createPet(player, id));
-        if (pet == null) return;
+        LivingEntity pet = PETS.get(player.getUUID());
+        boolean wrongPet = pet != null && (id.equals("cat_companion") ? !(pet instanceof Cat) : !(pet instanceof Fox));
+        if (pet == null || wrongPet) {
+            pet = createPet(player, id);
+            if (pet == null) return;
+            PETS.put(player.getUUID(), pet);
+        }
         pet.tickCount = player.tickCount;
         pet.setYRot(player.getYRot());
         pet.setYHeadRot(player.getYRot());
@@ -124,7 +129,7 @@ public final class CosmeticClientEffects {
         pose.pushPose();
         // Render beside and slightly behind the player's right shoulder/hip.
         pose.translate(0.58D, player.isCrouching() ? -0.18D : -0.38D, 0.42D);
-        float scale = id.equals("spirit_fox") ? 0.56F : 0.48F;
+        float scale = id.equals("spirit_fox") ? 0.92F : 0.82F;
         pose.scale(scale, scale, scale);
         minecraft.getEntityRenderDispatcher().render(pet, 0.0D, 0.0D, 0.0D,
                 player.getYRot(), event.getPartialTick(), pose, event.getMultiBufferSource(),
@@ -136,14 +141,14 @@ public final class CosmeticClientEffects {
         if (id.equals("cat_companion")) {
             Cat cat = EntityType.CAT.create(owner.level());
             if (cat == null) return null;
-            cat.setBaby(true);
+            cat.setBaby(false);
             cat.setNoAi(true);
             cat.setSilent(true);
             return cat;
         }
         Fox fox = EntityType.FOX.create(owner.level());
         if (fox == null) return null;
-        fox.setBaby(true);
+        fox.setBaby(false);
         fox.setNoAi(true);
         fox.setSilent(true);
         return fox;
