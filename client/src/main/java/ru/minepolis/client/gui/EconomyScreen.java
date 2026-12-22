@@ -158,7 +158,7 @@ public final class EconomyScreen extends Screen {
 
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player != null) {
-            String playerName = font.plainSubstrByWidth(minecraft.player.getGameProfile().getName(), 104);
+            String playerName = font.plainSubstrByWidth(minecraft.player.getName().getString(), 104);
             int identityX = right - 178;
             graphics.drawString(font, playerName, identityX, top + 8, TEXT_COLOR);
             graphics.fill(identityX, top + 27, identityX + 5, top + 32, 0xFF65D6A0);
@@ -886,7 +886,6 @@ public final class EconomyScreen extends Screen {
     private String typeLabel(String type) {
         return switch (type) {
             case "SPIRAL" -> "СПИРАЛЬ";
-            case "PET" -> "ПИТОМЕЦ";
             case "AURA" -> "АУРА";
             default -> "ЧАСТИЦЫ";
         };
