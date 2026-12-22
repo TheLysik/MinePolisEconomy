@@ -1346,7 +1346,7 @@ public final class EconomyScreen extends Screen {
                     } else EconomyClientNetwork.purchaseCosmetic(selected.id());
                     return true;
                 }
-                if (mouseY >= actionY && mouseY < actionY + 24
+                if (selected != null && mouseY >= actionY && mouseY < actionY + 24
                         && mouseX >= previewX + buttonWidth + 8 && mouseX < previewRight
                         && !"PENDING".equals(EconomyClientState.cosmeticActionCode())) {
                     if (selected.id().equals(EconomyClientState.equippedCosmetic()))
