@@ -45,9 +45,25 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
             String id = id(args[2], "ID ветки");
             if (!args[3].matches("#?[0-9a-fA-F]{6}")) throw new IllegalArgumentException("Цвет должен быть HEX, например #E84A5F.");
             int color = Integer.parseInt(args[3].replace("#", ""), 16);
-            String name = join(args, 4);
+            String orientation = "HORIZONTAL";
+            int nameStart = 4;
+            if (args.length >= 6 && (args[4].equalsIgnoreCase("horizontal") || args[4].equalsIgnoreCase("vertical"))) {
+                orientation = args[4].toUpperCase(Locale.ROOT);
+                nameStart = 5;
+            }
+            String name = join(args, nameStart);
             requireLength(name, 48, "Название ветки");
-            run(sender, plugin.getMetroRepository().addLine(id, name, color), "Ветка «" + name + "» создана.");
+            run(sender, plugin.getMetroRepository().addLine(id, name, color, orientation),
+                    "Ветка «" + name + "» создана (" + orientation.toLowerCase(Locale.ROOT) + ").");
+            return true;
+        }
+        if (args.length == 4 && args[1].equalsIgnoreCase("direction")) {
+            String id = id(args[2], "ID ветки");
+            String orientation = args[3].toUpperCase(Locale.ROOT);
+            if (!orientation.equals("HORIZONTAL") && !orientation.equals("VERTICAL"))
+                throw new IllegalArgumentException("Направление должно быть horizontal или vertical.");
+            run(sender, plugin.getMetroRepository().updateLineOrientation(id, orientation),
+                    "Направление ветки " + id + " изменено.");
             return true;
         }
         if (args.length == 3 && args[1].equalsIgnoreCase("remove")) {
@@ -55,7 +71,7 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
             run(sender, plugin.getMetroRepository().removeLine(id), "Ветка " + id + " удалена вместе со станциями.");
             return true;
         }
-        throw new IllegalArgumentException("Использование: /metro line add <id> <HEX> <название> | remove <id>");
+        throw new IllegalArgumentException("Использование: /metro line add <id> <HEX> <horizontal|vertical> <название> | direction <id> <horizontal|vertical> | remove <id>");
     }
 
     private boolean station(CommandSender sender, String[] args) {
@@ -135,20 +151,24 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
     }
     private static void help(CommandSender sender) {
         sender.sendMessage("§d§lMinePolis Metro §8— §fуправление схемой:");
-        sender.sendMessage("§f/metro line add <id> <HEX> <название> §7— создать ветку");
+        sender.sendMessage("§f/metro line add <id> <HEX> <horizontal|vertical> <название> §7— создать ветку с направлением");
+        sender.sendMessage("§f/metro line direction <id> <horizontal|vertical> §7— изменить направление ветки");
         sender.sendMessage("§f/metro line remove <id> §7— удалить ветку");
         sender.sendMessage("§f/metro station add <ветка> <id> <x> <y> <порядок> <название>");
         sender.sendMessage("§f/metro station remove <id> §7— удалить станцию со всех веток");
         sender.sendMessage("§f/metro station rename <id> <название>");
         sender.sendMessage("§f/metro station move <id> <x> <y> §7— переместить станцию");
-        sender.sendMessage("§7Координаты карты: 0–1000, порядок: 0–10000. Один ID станции на нескольких ветках означает пересадку.");
+        sender.sendMessage("§7Координаты карты: 0–1000, порядок: 0–10000. Один ID станции на нескольких ветках означает пересадку и соединяет ветки.");
+        sender.sendMessage("§7Для ответвления добавь станцию пересадки на обе ветки с одинаковым ID и координатами.");
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission(ADMIN)) return List.of();
         if (args.length == 1) return match(List.of("line", "station", "help"), args[0]);
-        if (args.length == 2 && args[0].equalsIgnoreCase("line")) return match(List.of("add", "remove"), args[1]);
+        if (args.length == 2 && args[0].equalsIgnoreCase("line")) return match(List.of("add", "direction", "remove"), args[1]);
+        if (args.length == 5 && args[0].equalsIgnoreCase("line") && args[1].equalsIgnoreCase("add"))
+            return match(List.of("horizontal", "vertical"), args[4]);
         if (args.length == 2 && args[0].equalsIgnoreCase("station")) return match(List.of("add", "remove", "rename", "move"), args[1]);
         return List.of();
     }
