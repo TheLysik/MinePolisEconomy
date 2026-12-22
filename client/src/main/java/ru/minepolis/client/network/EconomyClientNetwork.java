@@ -49,6 +49,25 @@ public final class EconomyClientNetwork {
         send(new EconomyMessage.RequestMetro(), 9);
     }
 
+
+    public static void requestRestrictedOffers() {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setRestrictedOffersError("not_connected");
+            return;
+        }
+        EconomyClientState.setRestrictedOffersLoading();
+        send(new EconomyMessage.RequestRestrictedOffers(), 15);
+    }
+
+    public static void buyRestrictedOffer(UUID offerId) {
+        if (Minecraft.getInstance().getConnection() == null) {
+            EconomyClientState.setRestrictedOfferPurchaseResult("not_connected", offerId, null, null);
+            return;
+        }
+        EconomyClientState.setRestrictedOfferPurchasePending(offerId);
+        send(new EconomyMessage.RequestBuyRestrictedOffer(offerId, UUID.randomUUID()), 16);
+    }
+
     public static void requestBalance() {
         if (Minecraft.getInstance().getConnection() == null) {
             EconomyClientState.setError("not_connected"); return;
@@ -154,6 +173,9 @@ public final class EconomyClientNetwork {
                 case 7, 8 -> EconomyClientState.setContractOperation("server_channel_unavailable");
                 case 9 -> EconomyClientState.setMetroError("server_channel_unavailable");
                 case 10, 11, 12, 13 -> EconomyClientState.setCosmeticsError("server_channel_unavailable");
+                case 15 -> EconomyClientState.setRestrictedOffersError("server_channel_unavailable");
+                case 16 -> EconomyClientState.setRestrictedOfferPurchaseResult(
+                        "server_channel_unavailable", EconomyClientState.restrictedOfferPurchaseId(), null, null);
                 default -> EconomyClientState.setError("server_channel_unavailable");
             }
         }
@@ -170,6 +192,7 @@ public final class EconomyClientNetwork {
             EconomyClientState.setContractsError("invalid_server_response");
             EconomyClientState.setMetroError("invalid_server_response");
             EconomyClientState.setCosmeticsError("invalid_server_response");
+            EconomyClientState.setRestrictedOffersError("invalid_server_response");
             return;
         }
         if (message instanceof EconomyMessage.CosmeticPlayersResponse response) {
@@ -181,6 +204,12 @@ public final class EconomyClientNetwork {
             if (!"PENDING".equals(response.status())) requestCosmetics();
         } else if (message instanceof EconomyMessage.MetroResponse response) {
             EconomyClientState.setMetro(response);
+        } else if (message instanceof EconomyMessage.RestrictedOffersResponse response) {
+            EconomyClientState.setRestrictedOffers(response.entries());
+        } else if (message instanceof EconomyMessage.RestrictedOfferPurchaseResponse response) {
+            EconomyClientState.setRestrictedOfferPurchaseResult(response.status(), response.offerId(),
+                    response.serialNumber(), response.balance());
+            if ("SUCCESS".equals(response.status())) requestCosmetics();
         } else if (message instanceof EconomyMessage.BalanceResponse response) {
             EconomyClientState.setBalance(response.balance(), response.currencyName(),
                     response.currencySymbol(), response.decimalPlaces());
@@ -200,7 +229,12 @@ public final class EconomyClientNetwork {
             EconomyClientState.setBankOperationResult(response.status(), response.amount(),
                     response.walletBalance(), response.bankBalance());
         } else if (message instanceof EconomyMessage.ErrorResponse response) {
-            if (EconomyClientState.metroStatus() == EconomyClientState.MetroStatus.LOADING)
+            if (EconomyClientState.restrictedOffersStatus() == EconomyClientState.RestrictedOffersStatus.LOADING)
+                EconomyClientState.setRestrictedOffersError(response.code());
+            else if ("PENDING".equals(EconomyClientState.restrictedOfferPurchaseStatus()))
+                EconomyClientState.setRestrictedOfferPurchaseResult(response.code(),
+                        EconomyClientState.restrictedOfferPurchaseId(), null, null);
+            else if (EconomyClientState.metroStatus() == EconomyClientState.MetroStatus.LOADING)
                 EconomyClientState.setMetroError(response.code());
             else if (EconomyClientState.historyStatus() == EconomyClientState.HistoryStatus.LOADING)
                 EconomyClientState.setHistoryError(response.code());
