@@ -54,7 +54,9 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                 && !(decoded instanceof EconomyMessage.RequestBankOperation)
                 && !(decoded instanceof EconomyMessage.RequestContracts)
                 && !(decoded instanceof EconomyMessage.RequestCreateContract)
-                && !(decoded instanceof EconomyMessage.RequestContractAction)) return;
+                && !(decoded instanceof EconomyMessage.RequestContractAction)
+                && !(decoded instanceof EconomyMessage.RequestRestrictedOffers)
+                && !(decoded instanceof EconomyMessage.RequestBuyRestrictedOffer)) return;
 
         UUID playerId = player.getUniqueId();
         long now = System.nanoTime();
@@ -75,7 +77,11 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
         try { service = plugin.getAccountService(); }
         catch (IllegalStateException exception) { sendError(player, "database_not_ready"); return; }
 
-        if (decoded instanceof EconomyMessage.RequestBalance) {
+        if (decoded instanceof EconomyMessage.RequestRestrictedOffers) {
+            handleRestrictedOffersList(player, playerId);
+        } else if (decoded instanceof EconomyMessage.RequestBuyRestrictedOffer request) {
+            handleRestrictedOfferPurchase(player, playerId, request, service);
+        } else if (decoded instanceof EconomyMessage.RequestBalance) {
             service.getOrCreateAccount(playerId).whenComplete((account, error) -> {
                 if (error != null || account == null) {
                     if (error != null) plugin.getLogger().log(Level.WARNING, "Could not load account for " + playerId, error);
@@ -121,6 +127,48 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
     }
 
 
+
+    private void handleRestrictedOffersList(Player player, UUID playerId) {
+        plugin.getRestrictedOfferService().findOffers(playerId).whenComplete((entries, error) ->
+                runOnMainThread(() -> {
+                    if (error != null || entries == null) {
+                        if (error != null) plugin.getLogger().log(Level.WARNING,
+                                "Could not load restricted offers for " + playerId, error);
+                        sendError(player, "restricted_offers_unavailable");
+                        return;
+                    }
+                    sendResponse(player, EconomyProtocol.encode(
+                            new EconomyMessage.RestrictedOffersResponse(entries)));
+                }));
+    }
+
+    private void handleRestrictedOfferPurchase(Player player, UUID playerId,
+                                                EconomyMessage.RequestBuyRestrictedOffer request,
+                                                AccountService accountService) {
+        accountService.getOrCreateAccount(playerId)
+                .thenCompose(ignored -> plugin.getRestrictedOfferService()
+                        .purchase(playerId, request.offerId(), request.operationId()))
+                .whenComplete((result, error) -> runOnMainThread(() -> {
+                    if (error != null || result == null) {
+                        if (error != null) plugin.getLogger().log(Level.WARNING,
+                                "Restricted offer purchase failed for " + playerId, error);
+                        sendResponse(player, EconomyProtocol.encode(
+                                new EconomyMessage.RestrictedOfferPurchaseResponse(
+                                        "FAILED", request.offerId(), null, null)));
+                        return;
+                    }
+                    sendResponse(player, EconomyProtocol.encode(
+                            new EconomyMessage.RestrictedOfferPurchaseResponse(
+                                    result.status(), request.offerId(),
+                                    result.serialNumber(), result.balance())));
+                    if (result.balance() != null && "SUCCESS".equals(result.status())) {
+                        accountService.getOrCreateAccount(playerId).whenComplete((account, accountError) -> {
+                            if (accountError == null && account != null) publishBalance(account);
+                        });
+                    }
+                    handleRestrictedOffersList(player, playerId);
+                }));
+    }
 
     private void handleContractsList(Player player, int filter, AccountService service) {
         UUID playerId = player.getUniqueId();
