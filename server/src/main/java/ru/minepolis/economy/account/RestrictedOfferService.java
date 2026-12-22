@@ -98,10 +98,13 @@ public final class RestrictedOfferService {
         return CompletableFuture.supplyAsync(() -> {
             String sql = """
                 SELECT o.id, o.cosmetic_id, o.title, o.description, o.rarity, o.price,
-                       o.total_supply, o.sold_count, o.status, own.serial_number
+                       o.total_supply, o.sold_count, o.status, own.serial_number,
+                       co.cosmetic_id IS NOT NULL AS cosmetic_owned
                 FROM minepolis_restricted_offers o
                 LEFT JOIN minepolis_restricted_offer_ownership own
                   ON own.offer_id = o.id AND own.player_uuid = ?
+                LEFT JOIN minepolis_cosmetic_owned co
+                  ON co.player_uuid = ? AND co.cosmetic_id = o.cosmetic_id
                 WHERE o.status <> 'ARCHIVED'
                 ORDER BY CASE o.status WHEN 'ACTIVE' THEN 0 WHEN 'SOLD_OUT' THEN 1 ELSE 2 END,
                          o.created_at DESC
@@ -110,6 +113,7 @@ public final class RestrictedOfferService {
             try (Connection connection = dataSource.getConnection();
                  PreparedStatement statement = connection.prepareStatement(sql)) {
                 statement.setString(1, playerId.toString());
+                statement.setString(2, playerId.toString());
                 try (ResultSet rs = statement.executeQuery()) {
                     List<OfferEntry> entries = new ArrayList<>();
                     while (rs.next()) {
@@ -120,7 +124,7 @@ public final class RestrictedOfferService {
                                 rs.getString("description"), rs.getString("rarity"),
                                 rs.getBigDecimal("price").stripTrailingZeros().toPlainString(),
                                 rs.getInt("total_supply"), rs.getInt("sold_count"),
-                                rs.getString("status"), ownedSerial));
+                                rs.getString("status"), rs.getBoolean("cosmetic_owned"), ownedSerial));
                     }
                     return List.copyOf(entries);
                 }
@@ -148,7 +152,7 @@ public final class RestrictedOfferService {
                             rs.getString("description"), rs.getString("rarity"),
                             rs.getBigDecimal("price").stripTrailingZeros().toPlainString(),
                             rs.getInt("total_supply"), rs.getInt("sold_count"),
-                            rs.getString("status"), null));
+                            rs.getString("status"), false, null));
                 }
                 return List.copyOf(entries);
             } catch (SQLException exception) {
@@ -440,7 +444,7 @@ public final class RestrictedOfferService {
 
     public record OfferEntry(UUID id, String cosmeticId, String title, String description,
                              String rarity, String price, int totalSupply, int soldCount,
-                             String status, Integer ownedSerialNumber) { }
+                             String status, boolean cosmeticOwned, Integer ownedSerialNumber) { }
 
     public record PurchaseResult(String status, Integer serialNumber, BigDecimal balance,
                                  EconomyAccount account) { }
