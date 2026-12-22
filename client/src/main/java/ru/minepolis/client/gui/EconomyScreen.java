@@ -55,10 +55,10 @@ public final class EconomyScreen extends Screen {
             new Section("Переводы", "Перевод Арконов другим игрокам.", "ФИНАНСЫ"),
             new Section("Банк", "Перемещайте Арконы между кошельком и банковским счётом.", "ФИНАНСЫ"),
             new Section("Контракты", "Задания игроков и получение наград.", "ГОРОД"),
-            new Section("Недвижимость (Скоро)", "Раздел готовится к запуску.", "ГОРОД"),
+            new Section("Недвижимость", "Ваша недвижимость и доход от неё.", "ГОРОД"),
             new Section("Схема метро", "Линии, станции и маршруты MinePolis.", "ГОРОД"),
             new Section("История операций", "Все поступления и расходы по счёту.", "ФИНАНСЫ"),
-            new Section("Магазин косметики", "Эффекты и частицы для персонажа.", "ПЕРСОНАЛИЗАЦИЯ")
+            new Section("Магазин косметики", "Аксессуары, питомцы и эффекты для персонажа.", "ПЕРСОНАЛИЗАЦИЯ")
     );
 
     private int panelWidth;
@@ -147,7 +147,6 @@ public final class EconomyScreen extends Screen {
         graphics.drawString(font, Component.literal("MINEPOLIS").withStyle(Style.EMPTY.withBold(true)),
                 left + 16, top + 8, TEXT_COLOR);
         graphics.drawString(font, "ГОРОДСКАЯ СИСТЕМА", left + 16, top + 26, ACCENT_COLOR);
-        renderHeaderIdentity(graphics);
 
         renderNavigation(graphics, uiMouseX, uiMouseY);
 
@@ -176,7 +175,6 @@ public final class EconomyScreen extends Screen {
         }
 
 
-        renderBrandFooter(graphics);
         super.render(graphics, uiMouseX, uiMouseY, partialTick);
         graphics.pose().popPose();
     }
@@ -211,8 +209,7 @@ public final class EconomyScreen extends Screen {
         int cardBottom = y + 104;
         graphics.fill(x, y, right, cardBottom, 0xFF050505);
         drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
-        drawRoundedRect(graphics, x + 2, y + 2, x + 5, cardBottom - 2,
-                2, SECTION_COLORS[0]);
+        graphics.fill(x + 1, y + 10, x + 3, cardBottom - 10, SECTION_COLORS[0]);
         graphics.drawString(font, "ТЕКУЩИЙ БАЛАНС", x + 14, y + 12, MUTED_COLOR);
 
         switch (EconomyClientState.status()) {
@@ -773,6 +770,7 @@ public final class EconomyScreen extends Screen {
     private String typeLabel(String type) {
         return switch (type) {
             case "SPIRAL" -> "СПИРАЛЬ";
+            case "PET" -> "ПИТОМЕЦ";
             case "AURA" -> "АУРА";
             default -> "ЧАСТИЦЫ";
         };
@@ -941,25 +939,6 @@ public final class EconomyScreen extends Screen {
         float availableHeight = Math.max(1.0F, height - 32.0F);
         return Math.max(0.1F, Math.min(1.0F,
                 Math.min(availableWidth / panelWidth, availableHeight / panelHeight)));
-    }
-
-    private void renderHeaderIdentity(GuiGraphics graphics) {
-        Minecraft minecraft = Minecraft.getInstance();
-        String playerName = minecraft.player == null
-                ? "Игрок" : minecraft.player.getGameProfile().getName();
-        int x = left + panelWidth - 190;
-        graphics.drawString(font, font.plainSubstrByWidth(playerName, 112),
-                x, top + 8, TEXT_COLOR);
-        boolean online = minecraft.player != null && minecraft.getConnection() != null;
-        int statusColor = online ? 0xFF65D6A0 : 0xFF777E88;
-        graphics.fill(x, top + 27, x + 5, top + 32, statusColor);
-        graphics.drawString(font, online ? "В СЕТИ" : "НЕ В СЕТИ",
-                x + 9, top + 25, statusColor);
-    }
-
-    private void renderBrandFooter(GuiGraphics graphics) {
-        graphics.drawCenteredString(font, "© MP  •  MINEPOLIS  •  1.0",
-                left + panelWidth / 2, top + panelHeight - 13, 0xFF777E88);
     }
 
     private void drawHeaderControl(GuiGraphics graphics, int mouseX, int mouseY,
@@ -1451,7 +1430,7 @@ public final class EconomyScreen extends Screen {
                                 || item.rarity().equals(rarityName(cosmeticRarityFilter)))
                         .toList();
                 int totalRows = (filtered.size() + 1) / 2;
-                cosmeticScroll = Math.max(0, Math.min(Math.max(0, totalRows - 2),
+                cosmeticScroll = Math.max(0, Math.min(Math.max(0, totalRows - 3),
                         cosmeticScroll + (verticalAmount < 0 ? 1 : -1)));
                 return true;
             }

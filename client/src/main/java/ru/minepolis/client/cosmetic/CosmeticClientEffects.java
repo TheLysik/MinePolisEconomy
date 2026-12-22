@@ -4,7 +4,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import ru.minepolis.client.network.EconomyClientState;
 
@@ -82,7 +81,7 @@ public final class CosmeticClientEffects {
             case "starfall" -> {
                 for (int i = 0; i < 3; i++) {
                     double a = phase + i * 2.1D;
-                    level.addParticle(ParticleTypes.FIREWORKS_SPARK,
+                    level.addParticle(ParticleTypes.END_ROD,
                             x + Math.cos(a) * 0.52D, y + 1.6D + (i * 0.12D),
                             z + Math.sin(a) * 0.52D, 0.0D, -0.025D, 0.0D);
                 }
