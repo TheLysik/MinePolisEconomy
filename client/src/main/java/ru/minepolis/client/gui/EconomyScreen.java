@@ -150,6 +150,8 @@ public final class EconomyScreen extends Screen {
 
         if (activeSection == 0) {
             renderBalanceOverview(graphics, contentX, contentY + 46, contentRight, uiMouseX, uiMouseY);
+        } else if (activeSection == 5) {
+            renderMetro(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 6) {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 1) {
@@ -542,10 +544,7 @@ public final class EconomyScreen extends Screen {
         graphics.drawString(font, "Этот раздел готовится к запуску.",
                 x + 14, y + 42, TEXT_COLOR);
 
-        if (activeSection == 7) {
-            graphics.drawString(font, "СХЕМА МЕТРО",
-                    x + 14, y + 78, TEXT_COLOR);
-        }
+
     }
 
 
@@ -824,7 +823,8 @@ public final class EconomyScreen extends Screen {
             int right = left + panelWidth;
             if (mouseY >= top + 9 && mouseY < top + 33) {
                 if (mouseX >= right - 66 && mouseX < right - 42) {
-                    if (activeSection == 6) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
+                    if (activeSection == 5) EconomyClientNetwork.requestMetro();
+                    else if (activeSection == 6) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
@@ -848,6 +848,7 @@ public final class EconomyScreen extends Screen {
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
                     if (activeSection == 2 && index != 2) bankAmountFocused = false;
                     activeSection = index;
+                    if (activeSection == 5) EconomyClientNetwork.requestMetro();
                     if (activeSection == 6) EconomyClientNetwork.requestHistory(0);
                     if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
                     if (activeSection == 2) {
@@ -885,7 +886,7 @@ public final class EconomyScreen extends Screen {
                             activeSection = switch (i) {
                                 case 0 -> 1;
                                 case 1 -> 2;
-                                default -> 8;
+                                default -> 6;
                             };
                             if (activeSection == 1) {
                                 EconomyClientNetwork.requestPlayers();
