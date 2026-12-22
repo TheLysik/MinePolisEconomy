@@ -13,6 +13,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import org.lwjgl.glfw.GLFW;
 import ru.minepolis.client.gui.EconomyScreen;
+import ru.minepolis.client.cosmetic.CosmeticClientEffects;
 import ru.minepolis.client.network.EconomyClientNetwork;
 import ru.minepolis.client.network.EconomyClientState;
 import ru.minepolis.client.network.EconomyRequestPayload;
@@ -36,6 +37,9 @@ public final class MinePolisClient {
         modEventBus.addListener(this::registerPayloads);
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onClientLoggingOut);
+        NeoForge.EVENT_BUS.addListener(this::onClientLoggingIn);
+        NeoForge.EVENT_BUS.addListener(CosmeticClientEffects::onClientTick);
+        NeoForge.EVENT_BUS.addListener(CosmeticClientEffects::onRenderPlayer);
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
@@ -52,8 +56,13 @@ public final class MinePolisClient {
                 ));
     }
 
+    private void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        EconomyClientNetwork.requestCosmeticPlayers();
+    }
+
     private void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         EconomyClientState.reset();
+        CosmeticClientEffects.clear();
     }
 
     private void registerKeyMappings(RegisterKeyMappingsEvent event) {
