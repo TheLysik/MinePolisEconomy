@@ -11,6 +11,8 @@ import ru.minepolis.economy.command.EconomyCommand;
 import ru.minepolis.economy.account.MySqlAccountRepository;
 import ru.minepolis.economy.listener.PlayerJoinListener;
 import ru.minepolis.economy.network.EconomyPluginMessageListener;
+import ru.minepolis.economy.metro.MetroRepository;
+import ru.minepolis.economy.metro.MetroCommand;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -23,6 +25,7 @@ public final class MinePolisEconomy extends JavaPlugin {
     private EconomySettings economySettings;
     private volatile AccountService accountService;
     private volatile MySqlAccountRepository accountRepository;
+    private volatile MetroRepository metroRepository;
     private ExecutorService databaseExecutor;
     private CompletableFuture<MySqlAccountRepository> databaseStartup;
     private volatile boolean shuttingDown;
@@ -46,6 +49,9 @@ public final class MinePolisEconomy extends JavaPlugin {
         EconomyCommand economyCommand = new EconomyCommand(this);
         getCommand("eco").setExecutor(economyCommand);
         getCommand("eco").setTabCompleter(economyCommand);
+        MetroCommand metroCommand = new MetroCommand(this);
+        getCommand("metro").setExecutor(metroCommand);
+        getCommand("metro").setTabCompleter(metroCommand);
         getServer().getMessenger().registerIncomingPluginChannel(
                 this, EconomyProtocol.REQUEST_CHANNEL, pluginMessageListener);
         getServer().getMessenger().registerOutgoingPluginChannel(this, EconomyProtocol.RESPONSE_CHANNEL);
@@ -75,8 +81,10 @@ public final class MinePolisEconomy extends JavaPlugin {
                 .thenCompose(dataSource -> {
                     MySqlAccountRepository repository =
                             new MySqlAccountRepository(dataSource, databaseExecutor, true);
+                    metroRepository = new MetroRepository(dataSource, databaseExecutor);
 
                     return repository.initializeSchema()
+                            .thenCompose(ignored -> metroRepository.initializeSchema())
                             .thenApply(ignored -> repository)
                             .whenComplete((readyRepository, error) -> {
                                 if (error != null) {
@@ -158,6 +166,12 @@ public final class MinePolisEconomy extends JavaPlugin {
         return economySettings;
     }
 
+    public MetroRepository getMetroRepository() {
+        MetroRepository repository = metroRepository;
+        if (repository == null) throw new IllegalStateException("Metro database is not ready yet.");
+        return repository;
+    }
+
     public AccountService getAccountService() {
         AccountService service = accountService;
         if (service == null) {
@@ -170,6 +184,7 @@ public final class MinePolisEconomy extends JavaPlugin {
     public void onDisable() {
         shuttingDown = true;
         accountService = null;
+        metroRepository = null;
 
         getServer().getMessenger().unregisterIncomingPluginChannel(this);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
@@ -218,7 +233,7 @@ public final class MinePolisEconomy extends JavaPlugin {
             return false;
         }
 
-        sender.sendMessage("§d§lMinePolis §8» §fЭкономическая система находится в разработке.");
+        sender.sendMessage("§d§lMinePolis §8» §fОткрой интерфейс командой /mp. Управление метро: /metro help.");
         return true;
     }
 }
