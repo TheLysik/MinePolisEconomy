@@ -36,6 +36,7 @@ public final class MinePolisClient {
         modEventBus.addListener(this::registerPayloads);
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onClientLoggingOut);
+        NeoForge.EVENT_BUS.addListener(this::onClientLoggingIn);
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
@@ -50,6 +51,10 @@ public final class MinePolisClient {
                 (payload, context) -> context.enqueueWork(
                         () -> EconomyClientNetwork.handleServerPayload(payload)
                 ));
+    }
+
+    private void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        EconomyClientNetwork.requestCosmeticPlayers();
     }
 
     private void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
