@@ -14,6 +14,8 @@ import ru.minepolis.economy.listener.PlayerJoinListener;
 import ru.minepolis.economy.network.EconomyPluginMessageListener;
 import ru.minepolis.economy.metro.MetroRepository;
 import ru.minepolis.economy.metro.MetroCommand;
+import ru.minepolis.economy.cosmetic.CosmeticRepository;
+import javax.sql.DataSource;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -27,6 +29,7 @@ public final class MinePolisEconomy extends JavaPlugin {
     private volatile AccountService accountService;
     private volatile MySqlAccountRepository accountRepository;
     private volatile MetroRepository metroRepository;
+    private volatile CosmeticRepository cosmeticRepository;
     private ExecutorService databaseExecutor;
     private CompletableFuture<MySqlAccountRepository> databaseStartup;
     private volatile boolean shuttingDown;
@@ -83,9 +86,11 @@ public final class MinePolisEconomy extends JavaPlugin {
                     MySqlAccountRepository repository =
                             new MySqlAccountRepository(dataSource, databaseExecutor, true);
                     metroRepository = new MetroRepository(dataSource, databaseExecutor);
+                    cosmeticRepository = new CosmeticRepository(dataSource, databaseExecutor);
 
                     return repository.initializeSchema()
                             .thenCompose(ignored -> metroRepository.initializeSchema())
+                            .thenCompose(ignored -> cosmeticRepository.initializeSchema())
                             .thenApply(ignored -> repository)
                             .whenComplete((readyRepository, error) -> {
                                 if (error != null) {
@@ -201,6 +206,12 @@ public final class MinePolisEconomy extends JavaPlugin {
         return repository;
     }
 
+    public CosmeticRepository getCosmeticRepository() {
+        CosmeticRepository repository = cosmeticRepository;
+        if (repository == null) throw new IllegalStateException("The cosmetics database is not ready yet.");
+        return repository;
+    }
+
     public AccountService getAccountService() {
         AccountService service = accountService;
         if (service == null) {
@@ -214,6 +225,7 @@ public final class MinePolisEconomy extends JavaPlugin {
         shuttingDown = true;
         accountService = null;
         metroRepository = null;
+        cosmeticRepository = null;
 
         getServer().getMessenger().unregisterIncomingPluginChannel(this);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
