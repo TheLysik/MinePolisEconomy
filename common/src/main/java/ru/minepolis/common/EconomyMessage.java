@@ -32,7 +32,9 @@ public sealed interface EconomyMessage permits
         EconomyMessage.RequestCosmeticPurchase,
         EconomyMessage.RequestCosmeticEquip,
         EconomyMessage.RequestCosmeticUnequip,
-        EconomyMessage.CosmeticActionResponse {
+        EconomyMessage.CosmeticActionResponse,
+        EconomyMessage.RequestCosmeticPlayers,
+        EconomyMessage.CosmeticPlayersResponse {
 
     record RequestBalance() implements EconomyMessage { }
 
@@ -267,6 +269,23 @@ public sealed interface EconomyMessage permits
         public CosmeticActionResponse {
             requireText(status, 32, "cosmetic status");
             if (cosmeticId != null && cosmeticId.length() > 32) throw new IllegalArgumentException("Invalid cosmetic id.");
+        }
+    }
+
+
+    record RequestCosmeticPlayers() implements EconomyMessage { }
+
+    record CosmeticPlayerEntry(UUID playerId, String cosmeticId) {
+        public CosmeticPlayerEntry {
+            Objects.requireNonNull(playerId, "playerId");
+            requireText(cosmeticId, 32, "cosmetic id");
+        }
+    }
+
+    record CosmeticPlayersResponse(List<CosmeticPlayerEntry> players) implements EconomyMessage {
+        public CosmeticPlayersResponse {
+            players = List.copyOf(Objects.requireNonNull(players, "players"));
+            if (players.size() > 256) throw new IllegalArgumentException("Too many cosmetic players.");
         }
     }
 
