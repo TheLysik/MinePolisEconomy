@@ -24,7 +24,9 @@ public sealed interface EconomyMessage permits
         EconomyMessage.ContractsResponse,
         EconomyMessage.RequestCreateContract,
         EconomyMessage.RequestContractAction,
-        EconomyMessage.ContractOperationResponse {
+        EconomyMessage.ContractOperationResponse,
+        EconomyMessage.RequestMetro,
+        EconomyMessage.MetroResponse {
 
     record RequestBalance() implements EconomyMessage { }
 
@@ -181,6 +183,36 @@ public sealed interface EconomyMessage permits
     }
     record ContractOperationResponse(String status, UUID contractId) implements EconomyMessage {
         public ContractOperationResponse { requireText(status, 32, "status"); Objects.requireNonNull(contractId, "contractId"); }
+    }
+
+
+    record RequestMetro() implements EconomyMessage { }
+
+    record MetroLineEntry(String id, String name, int color) {
+        public MetroLineEntry {
+            requireText(id, 32, "line id");
+            requireText(name, 48, "line name");
+            if (color < 0 || color > 0xFFFFFF) throw new IllegalArgumentException("Invalid metro line color.");
+        }
+    }
+
+    record MetroStationEntry(String lineId, String id, String name, int x, int y, int position) {
+        public MetroStationEntry {
+            requireText(lineId, 32, "line id");
+            requireText(id, 32, "station id");
+            requireText(name, 48, "station name");
+            if (x < 0 || x > 1000 || y < 0 || y > 1000 || position < 0 || position > 10000)
+                throw new IllegalArgumentException("Invalid metro station coordinates or position.");
+        }
+    }
+
+    record MetroResponse(List<MetroLineEntry> lines, List<MetroStationEntry> stations) implements EconomyMessage {
+        public MetroResponse {
+            lines = List.copyOf(Objects.requireNonNull(lines, "lines"));
+            stations = List.copyOf(Objects.requireNonNull(stations, "stations"));
+            if (lines.size() > 32 || stations.size() > 256)
+                throw new IllegalArgumentException("Metro scheme is too large.");
+        }
     }
 
     private static void requireText(String value, int maxLength, String name) {

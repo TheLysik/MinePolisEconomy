@@ -150,6 +150,8 @@ public final class EconomyScreen extends Screen {
 
         if (activeSection == 0) {
             renderBalanceOverview(graphics, contentX, contentY + 46, contentRight, uiMouseX, uiMouseY);
+        } else if (activeSection == 5) {
+            renderMetro(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 6) {
             renderHistory(graphics, contentX, contentY + 46, contentRight, bottom);
         } else if (activeSection == 1) {
@@ -532,6 +534,95 @@ public final class EconomyScreen extends Screen {
         };
     }
 
+    private void renderMetro(GuiGraphics graphics, int x, int y, int right, int bottom) {
+        int cardBottom = bottom - 16;
+        graphics.fill(x, y, right, cardBottom, 0xFF050505);
+        drawBorder(graphics, x, y, right, cardBottom, 0xFFFFFFFF);
+        EconomyClientState.MetroStatus status = EconomyClientState.metroStatus();
+        if (status == EconomyClientState.MetroStatus.LOADING) {
+            graphics.drawString(font, "ЗАГРУЗКА СХЕМЫ МЕТРО...", x + 14, y + 18, ACCENT_COLOR);
+            return;
+        }
+        if (status == EconomyClientState.MetroStatus.ERROR) {
+            graphics.drawString(font, "СХЕМА МЕТРО НЕДОСТУПНА", x + 14, y + 18, 0xFFFF7777);
+            graphics.drawString(font, "Код ошибки: " + EconomyClientState.metroError(), x + 14, y + 38, MUTED_COLOR);
+            graphics.drawString(font, "Нажмите ↻ вверху, чтобы повторить загрузку.", x + 14, y + 58, MUTED_COLOR);
+            return;
+        }
+        List<EconomyMessage.MetroLineEntry> lines = EconomyClientState.metroLines();
+        List<EconomyMessage.MetroStationEntry> stations = EconomyClientState.metroStations();
+        if (lines.isEmpty()) {
+            graphics.drawString(font, "МЕТРО ЕЩЁ НЕ НАСТРОЕНО", x + 14, y + 18, ACCENT_COLOR);
+            graphics.drawString(font, "Администратор может создать ветки командой /metro help.",
+                    x + 14, y + 39, MUTED_COLOR);
+            return;
+        }
+        int legendX = x + 12;
+        int legendY = y + 12;
+        for (EconomyMessage.MetroLineEntry line : lines) {
+            graphics.fill(legendX, legendY + 2, legendX + 9, legendY + 11, 0xFF000000 | line.color());
+            graphics.drawString(font, line.name(), legendX + 14, legendY + 2, TEXT_COLOR);
+            legendX += 22 + font.width(line.name()) + 16;
+            if (legendX > right - 90) { legendX = x + 12; legendY += 15; }
+        }
+        int mapLeft = x + 14;
+        int mapTop = Math.min(y + 47, legendY + 22);
+        int mapRight = right - 14;
+        int mapBottom = cardBottom - 12;
+        if (mapBottom - mapTop < 50) mapTop = mapBottom - 50;
+        drawBorder(graphics, mapLeft, mapTop, mapRight, mapBottom, 0xFF454545);
+        if (stations.isEmpty()) {
+            graphics.drawString(font, "ВЕТКИ СОЗДАНЫ — СТАНЦИИ ЕЩЁ НЕ ДОБАВЛЕНЫ",
+                    mapLeft + 12, mapTop + 14, MUTED_COLOR);
+            graphics.drawString(font, "Добавьте первую станцию командой /metro station add.",
+                    mapLeft + 12, mapTop + 30, MUTED_COLOR);
+            return;
+        }
+        java.util.Set<String> drawnLabels = new java.util.HashSet<>();
+        java.util.Map<String, Integer> stationLineCounts = new java.util.HashMap<>();
+        for (EconomyMessage.MetroStationEntry station : stations)
+            stationLineCounts.merge(station.id(), 1, Integer::sum);
+        for (EconomyMessage.MetroLineEntry line : lines) {
+            List<EconomyMessage.MetroStationEntry> route = stations.stream()
+                    .filter(station -> station.lineId().equals(line.id()))
+                    .sorted(java.util.Comparator.comparingInt(EconomyMessage.MetroStationEntry::position)).toList();
+            int color = 0xFF000000 | line.color();
+            for (int i = 1; i < route.size(); i++) {
+                int x1 = mapLeft + 8 + route.get(i - 1).x() * (mapRight - mapLeft - 16) / 1000;
+                int y1 = mapTop + 8 + route.get(i - 1).y() * (mapBottom - mapTop - 16) / 1000;
+                int x2 = mapLeft + 8 + route.get(i).x() * (mapRight - mapLeft - 16) / 1000;
+                int y2 = mapTop + 8 + route.get(i).y() * (mapBottom - mapTop - 16) / 1000;
+                drawMetroLine(graphics, x1, y1, x2, y2, color);
+            }
+        }
+        for (EconomyMessage.MetroStationEntry station : stations) {
+            int sx = mapLeft + 8 + station.x() * (mapRight - mapLeft - 16) / 1000;
+            int sy = mapTop + 8 + station.y() * (mapBottom - mapTop - 16) / 1000;
+            boolean transfer = stationLineCounts.getOrDefault(station.id(), 0) > 1;
+            int radius = transfer ? 5 : 4;
+            graphics.fill(sx - radius, sy - radius, sx + radius + 1, sy + radius + 1,
+                    transfer ? 0xFFFFFFFF : 0xFF101010);
+            graphics.fill(sx - 2, sy - 2, sx + 3, sy + 3, 0xFFFFFFFF);
+            if (drawnLabels.add(station.id())) {
+                int labelX = Math.min(Math.max(mapLeft + 3, sx + 7), mapRight - font.width(station.name()) - 3);
+                int labelY = sy - 4 < mapTop + 2 ? sy + 7 : sy - 10;
+                labelY = Math.min(Math.max(mapTop + 2, labelY), mapBottom - 10);
+                graphics.drawString(font, station.name(), labelX, labelY, TEXT_COLOR);
+            }
+        }
+        graphics.drawString(font, "Пересадки отмечены увеличенными узлами.", x + 12, cardBottom - 10, MUTED_COLOR);
+    }
+
+    private static void drawMetroLine(GuiGraphics graphics, int x1, int y1, int x2, int y2, int color) {
+        // Two filled rectangles per segment keep rendering cheap even with a large map.
+        int left = Math.min(x1, x2);
+        int right = Math.max(x1, x2);
+        graphics.fill(left, y1 - 1, right + 1, y1 + 2, color);
+        int top = Math.min(y1, y2);
+        int bottom = Math.max(y1, y2);
+        graphics.fill(x2 - 1, top, x2 + 2, bottom + 1, color);
+    }
+
     private void renderSectionPlaceholder(
             GuiGraphics graphics, int x, int y, int right, int bottom) {
         int cardBottom = Math.min(y + 104, bottom - 38);
@@ -542,10 +633,7 @@ public final class EconomyScreen extends Screen {
         graphics.drawString(font, "Этот раздел готовится к запуску.",
                 x + 14, y + 42, TEXT_COLOR);
 
-        if (activeSection == 7) {
-            graphics.drawString(font, "СХЕМА МЕТРО",
-                    x + 14, y + 78, TEXT_COLOR);
-        }
+
     }
 
 
@@ -824,7 +912,8 @@ public final class EconomyScreen extends Screen {
             int right = left + panelWidth;
             if (mouseY >= top + 9 && mouseY < top + 33) {
                 if (mouseX >= right - 66 && mouseX < right - 42) {
-                    if (activeSection == 6) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
+                    if (activeSection == 5) EconomyClientNetwork.requestMetro();
+                    else if (activeSection == 6) EconomyClientNetwork.requestHistory(EconomyClientState.historyPage());
                     else if (activeSection == 1) EconomyClientNetwork.requestPlayers();
                     else if (activeSection == 2) EconomyClientNetwork.requestBankBalance();
                     else if (activeSection == 3) EconomyClientNetwork.requestContracts(contractFilter);
@@ -848,6 +937,7 @@ public final class EconomyScreen extends Screen {
                         && mouseY < navY + index * NAV_ROW_HEIGHT + NAV_ROW_HEIGHT - 3) {
                     if (activeSection == 2 && index != 2) bankAmountFocused = false;
                     activeSection = index;
+                    if (activeSection == 5) EconomyClientNetwork.requestMetro();
                     if (activeSection == 6) EconomyClientNetwork.requestHistory(0);
                     if (activeSection == 3) { contractFilter = 0; contractCreateMode = false; contractInputFocus = -1; EconomyClientNetwork.requestContracts(0); }
                     if (activeSection == 2) {
@@ -885,7 +975,7 @@ public final class EconomyScreen extends Screen {
                             activeSection = switch (i) {
                                 case 0 -> 1;
                                 case 1 -> 2;
-                                default -> 8;
+                                default -> 6;
                             };
                             if (activeSection == 1) {
                                 EconomyClientNetwork.requestPlayers();
