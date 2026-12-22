@@ -62,7 +62,7 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
         if (args.length >= 8 && args[1].equalsIgnoreCase("add")) {
             String line = id(args[2], "ID ветки");
             String id = id(args[3], "ID станции");
-            int x = coordinate(args[4]), y = coordinate(args[5]), order = coordinate(args[6]);
+            int x = coordinate(args[4]), y = coordinate(args[5]), order = position(args[6]);
             String name = join(args, 7);
             requireLength(name, 48, "Название станции");
             run(sender, plugin.getMetroRepository().addStation(line, id, name, x, y, order),
@@ -94,7 +94,10 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
         operation.whenComplete((ignored, error) -> {
             try {
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
-                    if (error == null) sender.sendMessage("§a" + success + " Схема обновится у игроков автоматически.");
+                    if (error == null) {
+                        sender.sendMessage("§a" + success + " Обновление отправлено игрокам онлайн.");
+                        plugin.broadcastMetroScheme();
+                    }
                     else {
                         plugin.getLogger().warning("Metro operation failed: " + error.getMessage());
                         sender.sendMessage("§cНе удалось изменить метро. Подробности в консоли сервера.");
@@ -117,6 +120,13 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
             return number;
         } catch (NumberFormatException ex) { throw new IllegalArgumentException("Координаты и порядок должны быть числами от 0 до 1000."); }
     }
+    private static int position(String value) {
+        try {
+            int number = Integer.parseInt(value);
+            if (number < 0 || number > 10000) throw new NumberFormatException();
+            return number;
+        } catch (NumberFormatException ex) { throw new IllegalArgumentException("Порядок станции должен быть числом от 0 до 10000."); }
+    }
     private static String join(String[] args, int start) {
         return String.join(" ", java.util.Arrays.copyOfRange(args, start, args.length)).trim();
     }
@@ -131,7 +141,7 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§f/metro station remove <id> §7— удалить станцию со всех веток");
         sender.sendMessage("§f/metro station rename <id> <название>");
         sender.sendMessage("§f/metro station move <id> <x> <y> §7— переместить станцию");
-        sender.sendMessage("§7Координаты карты: 0–1000. Один ID станции на нескольких ветках означает пересадку.");
+        sender.sendMessage("§7Координаты карты: 0–1000, порядок: 0–10000. Один ID станции на нескольких ветках означает пересадку.");
     }
 
     @Override
