@@ -19,7 +19,6 @@ public final class EconomyClientNetwork {
         if (Minecraft.getInstance().getConnection() == null) {
             EconomyClientState.setCosmeticsError("not_connected"); return;
         }
-        requestCosmeticPlayers();
         EconomyClientState.setCosmeticsLoading();
         send(new EconomyMessage.RequestCosmetics(), 10);
     }
