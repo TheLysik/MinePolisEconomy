@@ -4,6 +4,8 @@ import ru.minepolis.common.EconomyMessage;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 public final class EconomyClientState {
     private static Status status = Status.IDLE;
@@ -41,6 +43,7 @@ public final class EconomyClientState {
     private static String equippedCosmetic;
     private static String cosmeticActionCode;
     private static String cosmeticActionItem;
+    private static Map<UUID, String> equippedPlayers = Map.of();
 
 
     private EconomyClientState() { }
@@ -51,12 +54,18 @@ public final class EconomyClientState {
     }
     public static void setCosmeticsError(String code) { cosmeticsStatus = CosmeticsStatus.ERROR; cosmeticActionCode = code; }
     public static void setCosmeticAction(String code, String item) { cosmeticActionCode = code; cosmeticActionItem = item; }
+    public static void setEquippedPlayers(EconomyMessage.CosmeticPlayersResponse response) {
+        java.util.Map<UUID, String> values = new java.util.HashMap<>();
+        for (EconomyMessage.CosmeticPlayerEntry entry : response.players()) values.put(entry.playerId(), entry.cosmeticId());
+        equippedPlayers = Map.copyOf(values);
+    }
     public static CosmeticsStatus cosmeticsStatus() { return cosmeticsStatus; }
     public static List<EconomyMessage.CosmeticEntry> cosmetics() { return cosmetics; }
     public static List<String> ownedCosmetics() { return ownedCosmetics; }
     public static String equippedCosmetic() { return equippedCosmetic; }
     public static String cosmeticActionCode() { return cosmeticActionCode; }
     public static String cosmeticActionItem() { return cosmeticActionItem; }
+    public static Map<UUID, String> equippedPlayers() { return equippedPlayers; }
     public enum CosmeticsStatus { IDLE, LOADING, READY, ERROR }
     public static void setMetroLoading() { metroStatus = MetroStatus.LOADING; metroError = null; }
     public static void setMetro(EconomyMessage.MetroResponse response) {
@@ -143,7 +152,7 @@ public final class EconomyClientState {
         contracts = List.of(); contractsStatus = ContractsStatus.IDLE; contractFilter = 0; contractOperationCode = null;
         metroLines = List.of(); metroStations = List.of(); metroStatus = MetroStatus.IDLE; metroError = null;
         cosmeticsStatus = CosmeticsStatus.IDLE; cosmetics = List.of(); ownedCosmetics = List.of();
-        equippedCosmetic = null; cosmeticActionCode = null; cosmeticActionItem = null;
+        equippedCosmetic = null; cosmeticActionCode = null; cosmeticActionItem = null; equippedPlayers = Map.of();
     }
 
     public static void setContractsLoading(int filter) {
