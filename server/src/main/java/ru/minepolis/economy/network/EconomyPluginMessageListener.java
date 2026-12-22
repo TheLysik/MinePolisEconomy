@@ -239,8 +239,14 @@ public final class EconomyPluginMessageListener implements PluginMessageListener
                                 "Возврат за неуспешную покупку косметики").whenComplete((refund, refundError) ->
                                 runOnMainThread(() -> {
                                     if (grantError != null)
-                                        plugin.getLogger().log(Level.SEVERE, "Cosmetic grant failed; purchase was refunded.", grantError);
-                                    sendCosmeticAction(player, grantError == null ? "ALREADY_OWNED" : "PURCHASE_FAILED", cosmeticId);
+                                        plugin.getLogger().log(Level.SEVERE, "Cosmetic grant failed; refund was attempted.", grantError);
+                                    if (refundError != null || refund == null || !refund.successful()) {
+                                        plugin.getLogger().log(Level.SEVERE, "CRITICAL: cosmetic purchase refund failed for " + playerId,
+                                                refundError);
+                                        sendCosmeticAction(player, "REFUND_FAILED", cosmeticId);
+                                    } else {
+                                        sendCosmeticAction(player, grantError == null ? "ALREADY_OWNED" : "PURCHASE_FAILED", cosmeticId);
+                                    }
                                     handleCosmetics(player);
                                 }));
                         return;
