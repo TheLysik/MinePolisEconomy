@@ -31,6 +31,7 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
         try {
             if (args[0].equalsIgnoreCase("line")) return line(sender, args);
             if (args[0].equalsIgnoreCase("station")) return station(sender, args);
+            if (args[0].equalsIgnoreCase("branch")) return branch(sender, args);
             sender.sendMessage("§cНеизвестная команда. Используй /metro help.");
         } catch (IllegalArgumentException ex) {
             sender.sendMessage("§c" + ex.getMessage());
@@ -40,9 +41,33 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    private boolean branch(CommandSender sender, String[] args) {
+        if (args.length < 8 || !args[1].equalsIgnoreCase("add"))
+            throw new IllegalArgumentException("Использование: /metro branch add <id> <HEX> <линия> <станция> <left|right|up|down> <название>");
+        String id = id(args[2], "ID ветки");
+        if (id.length() > 27) throw new IllegalArgumentException("ID ветки должен быть не длиннее 27 символов.");
+        if (id.equals(MetroRepository.HORIZONTAL_MAIN) || id.equals(MetroRepository.VERTICAL_MAIN))
+            throw new IllegalArgumentException("Это зарезервированный ID главной линии.");
+        if (!args[3].matches("#?[0-9a-fA-F]{6}"))
+            throw new IllegalArgumentException("Цвет должен быть HEX, например #E84A5F.");
+        int color = Integer.parseInt(args[3].replace("#", ""), 16);
+        String parentLine = id(args[4], "ID родительской линии");
+        String anchor = id(args[5], "ID станции");
+        String direction = args[6].toUpperCase(Locale.ROOT);
+        if (!List.of("LEFT", "RIGHT", "UP", "DOWN").contains(direction))
+            throw new IllegalArgumentException("Направление: left, right, up или down.");
+        String name = join(args, 7);
+        requireLength(name, 48, "Название ветки");
+        run(sender, plugin.getMetroRepository().addBranch(id, color, parentLine, anchor, direction, name),
+                "Ветка «" + name + "» создана от станции «" + anchor + "».");
+        return true;
+    }
+
     private boolean line(CommandSender sender, String[] args) {
         if (args.length >= 5 && args[1].equalsIgnoreCase("add")) {
             String id = id(args[2], "ID ветки");
+            if (id.equals(MetroRepository.HORIZONTAL_MAIN) || id.equals(MetroRepository.VERTICAL_MAIN))
+                throw new IllegalArgumentException("Этот ID зарезервирован для главных линий.");
             if (!args[3].matches("#?[0-9a-fA-F]{6}")) throw new IllegalArgumentException("Цвет должен быть HEX, например #E84A5F.");
             int color = Integer.parseInt(args[3].replace("#", ""), 16);
             String orientation = "HORIZONTAL";
@@ -59,6 +84,8 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 4 && args[1].equalsIgnoreCase("direction")) {
             String id = id(args[2], "ID ветки");
+            if (id.equals(MetroRepository.HORIZONTAL_MAIN) || id.equals(MetroRepository.VERTICAL_MAIN))
+                throw new IllegalArgumentException("Направление главных линий фиксировано.");
             String orientation = args[3].toUpperCase(Locale.ROOT);
             if (!orientation.equals("HORIZONTAL") && !orientation.equals("VERTICAL"))
                 throw new IllegalArgumentException("Направление должно быть horizontal или vertical.");
@@ -68,6 +95,8 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 3 && args[1].equalsIgnoreCase("remove")) {
             String id = id(args[2], "ID ветки");
+            if (id.equals(MetroRepository.HORIZONTAL_MAIN) || id.equals(MetroRepository.VERTICAL_MAIN))
+                throw new IllegalArgumentException("Главные линии удалить нельзя.");
             run(sender, plugin.getMetroRepository().removeLine(id), "Ветка " + id + " удалена вместе со станциями.");
             return true;
         }
@@ -87,11 +116,15 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 3 && args[1].equalsIgnoreCase("remove")) {
             String id = id(args[2], "ID станции");
+            if (id.equals(MetroRepository.CENTER_STATION))
+                throw new IllegalArgumentException("Центральную станцию удалить нельзя.");
             run(sender, plugin.getMetroRepository().removeStation(id), "Станция " + id + " удалена со всех веток.");
             return true;
         }
         if (args.length >= 4 && args[1].equalsIgnoreCase("rename")) {
             String id = id(args[2], "ID станции");
+            if (id.equals(MetroRepository.CENTER_STATION))
+                throw new IllegalArgumentException("Название центральной станции фиксировано.");
             String name = join(args, 3);
             requireLength(name, 48, "Название станции");
             run(sender, plugin.getMetroRepository().renameStation(id, name), "Название станции обновлено.");
@@ -99,6 +132,8 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 5 && args[1].equalsIgnoreCase("move")) {
             String id = id(args[2], "ID станции");
+            if (id.equals(MetroRepository.CENTER_STATION))
+                throw new IllegalArgumentException("Центральная станция всегда находится в центре схемы.");
             int x = coordinate(args[3]), y = coordinate(args[4]);
             run(sender, plugin.getMetroRepository().moveStation(id, x, y), "Положение станции обновлено.");
             return true;
@@ -113,8 +148,7 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
                     if (error == null) {
                         sender.sendMessage("§a" + success + " Обновление отправлено игрокам онлайн.");
                         plugin.broadcastMetroScheme();
-                    }
-                    else {
+                    } else {
                         plugin.getLogger().warning("Metro operation failed: " + error.getMessage());
                         sender.sendMessage("§cНе удалось изменить метро. Подробности в консоли сервера.");
                     }
@@ -134,7 +168,7 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
             int number = Integer.parseInt(value);
             if (number < 0 || number > 1000) throw new NumberFormatException();
             return number;
-        } catch (NumberFormatException ex) { throw new IllegalArgumentException("Координаты и порядок должны быть числами от 0 до 1000."); }
+        } catch (NumberFormatException ex) { throw new IllegalArgumentException("Координаты должны быть числами от 0 до 1000."); }
     }
     private static int position(String value) {
         try {
@@ -151,24 +185,28 @@ public final class MetroCommand implements CommandExecutor, TabCompleter {
     }
     private static void help(CommandSender sender) {
         sender.sendMessage("§d§lMinePolis Metro §8— §fуправление схемой:");
-        sender.sendMessage("§f/metro line add <id> <HEX> <horizontal|vertical> <название> §7— создать ветку с направлением");
-        sender.sendMessage("§f/metro line direction <id> <horizontal|vertical> §7— изменить направление ветки");
-        sender.sendMessage("§f/metro line remove <id> §7— удалить ветку");
+        sender.sendMessage("§fДве главные линии и станция «Центр» создаются автоматически.");
+        sender.sendMessage("§f/metro branch add <id> <HEX> <линия> <станция> <left|right|up|down> <название>");
+        sender.sendMessage("§7Создаёт ветку от указанной станции; длина и точка соединения рассчитываются автоматически.");
         sender.sendMessage("§f/metro station add <ветка> <id> <x> <y> <порядок> <название>");
-        sender.sendMessage("§f/metro station remove <id> §7— удалить станцию со всех веток");
-        sender.sendMessage("§f/metro station rename <id> <название>");
         sender.sendMessage("§f/metro station move <id> <x> <y> §7— переместить станцию");
-        sender.sendMessage("§7Координаты карты: 0–1000, порядок: 0–10000. Один ID станции на нескольких ветках означает пересадку и соединяет ветки.");
-        sender.sendMessage("§7Для ответвления добавь станцию пересадки на обе ветки с одинаковым ID и координатами.");
+        sender.sendMessage("§f/metro station rename <id> <название> §7— переименовать станцию");
+        sender.sendMessage("§f/metro station remove <id> §7— удалить станцию");
+        sender.sendMessage("§f/metro line add <id> <HEX> <horizontal|vertical> <название> §7— создать отдельную линию");
+        sender.sendMessage("§f/metro line remove <id> §7— удалить пользовательскую линию");
+        sender.sendMessage("§7Главные линии и центральная станция защищены от удаления и перемещения.");
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission(ADMIN)) return List.of();
-        if (args.length == 1) return match(List.of("line", "station", "help"), args[0]);
+        if (args.length == 1) return match(List.of("line", "branch", "station", "help"), args[0]);
         if (args.length == 2 && args[0].equalsIgnoreCase("line")) return match(List.of("add", "direction", "remove"), args[1]);
         if (args.length == 5 && args[0].equalsIgnoreCase("line") && args[1].equalsIgnoreCase("add"))
             return match(List.of("horizontal", "vertical"), args[4]);
+        if (args.length == 2 && args[0].equalsIgnoreCase("branch")) return match(List.of("add"), args[1]);
+        if (args.length == 7 && args[0].equalsIgnoreCase("branch") && args[1].equalsIgnoreCase("add"))
+            return match(List.of("left", "right", "up", "down"), args[6]);
         if (args.length == 2 && args[0].equalsIgnoreCase("station")) return match(List.of("add", "remove", "rename", "move"), args[1]);
         return List.of();
     }
