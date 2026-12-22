@@ -21,6 +21,10 @@ commands:
     aliases: [economy, money]
     permission: minepolis.economy.use
 
+  metro:
+    description: View and administer the MinePolis metro scheme.
+    usage: /metro help
+
 permissions:
   minepolis.economy.use:
     description: Allows players to view and transfer their own balance.
